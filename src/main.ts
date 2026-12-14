@@ -4,7 +4,7 @@
 import type { PollingConfig, WebhookConfig } from '#root/config.js'
 import type { RunnerHandle } from '@grammyjs/runner'
 import process from 'node:process'
-import { pauseResearch, resumeResearch } from '#root/bot/features/research.js'
+import { startBackground, stopBackground } from '#root/bot/background.js'
 import { createBot } from '#root/bot/index.js'
 import { setProfile } from '#root/bot/profile.js'
 import { config } from '#root/config.js'
@@ -28,7 +28,7 @@ async function startPolling(config: PollingConfig) {
   // graceful shutdown
   onShutdown(async () => {
     logger.info('Shutdown')
-    pauseResearch()
+    stopBackground()
     await runner?.stop()
     await serverManager.stop()
   })
@@ -53,7 +53,7 @@ async function startPolling(config: PollingConfig) {
     msg: 'Bot running...',
     username: bot.botInfo.username,
   })
-  resumeResearch(bot.api)
+  startBackground(bot.api)
 }
 
 async function startWebhook(config: WebhookConfig) {
@@ -74,7 +74,7 @@ async function startWebhook(config: WebhookConfig) {
   // graceful shutdown
   onShutdown(async () => {
     logger.info('Shutdown')
-    pauseResearch()
+    stopBackground()
     await serverManager.stop()
   })
 
@@ -98,7 +98,7 @@ async function startWebhook(config: WebhookConfig) {
     msg: 'Webhook was set',
     url: config.botWebhook,
   })
-  resumeResearch(bot.api)
+  startBackground(bot.api)
 }
 
 try {

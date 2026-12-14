@@ -3,15 +3,15 @@ import type { Job, Outcome } from '#root/sandworm/research.js'
 import type { Run } from '#root/sandworm/store.js'
 import type { Api } from 'grammy'
 import { randomBytes } from 'node:crypto'
-import { answer, check, escape } from '#root/bot/features/check.js'
+import { answer, check } from '#root/bot/features/check.js'
 import { showAccount } from '#root/bot/features/login.js'
-import { duration, toHtml } from '#root/bot/format.js'
+import { duration, escape, toHtml } from '#root/bot/format.js'
 import { logHandle } from '#root/bot/helpers/logging.js'
 import { i18n } from '#root/bot/i18n.js'
 import { logger } from '#root/logger.js'
 import { accessToken } from '#root/sandworm/auth.js'
 import { askMore, follow, startResearch, stopResearch } from '#root/sandworm/research.js'
-import { save, store } from '#root/sandworm/store.js'
+import { deleteRun, getRun, getThread, runningIds, setRun, setThread } from '#root/sandworm/store.js'
 import { Composer, InlineKeyboard } from 'grammy'
 
 function t(key: string, values?: Record<string, string>) {
@@ -23,9 +23,15 @@ const offered = new Map<string, string>()
 // Stops listening when the bot shuts down. The research itself carries on and is picked up at the next start.
 const closing = new AbortController()
 
-export function offerResearch(ctx: Context, question: string) {
+// A question a button can start later: research:quick:<id>
+export function rememberQuestion(question: string) {
   const id = randomBytes(6).toString('hex')
   offered.set(id, question)
+  return id
+}
+
+export function offerResearch(ctx: Context, question: string) {
+  const id = rememberQuestion(question)
   const keyboard = new InlineKeyboard()
     .text('⚡ Quick answer', `research:quick:${id}`)
     .text('🔬 Deep research', `research:deep:${id}`)
@@ -48,19 +54,19 @@ async function deliver(api: Api, run: Run, outcome: Outcome) {
   const quiet = stopped && !body
   await api.editMessageText(run.telegramChat, run.statusMessage, t(state, { time: duration(run.startedAt) }), quiet ? { reply_markup: keyboard } : {})
   if (quiet) {
-    store.threads[`${run.telegramChat}:${run.statusMessage}`] = thread
+    setThread(run.telegramChat, run.statusMessage, thread)
     return
   }
   const text = body || t('research-no-answer')
   const send = (html: string) => api.sendMessage(run.telegramChat, `${html}\n\n${t('research-reply')}`.trim(), { reply_markup: keyboard })
   // Markdown Telegram cannot read is sent as it is
   const sent = await send(toHtml(text)).catch(() => send(escape(text.slice(0, 3000))))
-  store.threads[`${run.telegramChat}:${sent.message_id}`] = thread
+  setThread(run.telegramChat, sent.message_id, thread)
 }
 
 // Runs beside the updates, never inside one: the chat has to stay free for Stop
 async function watch(api: Api, telegramId: number) {
-  const run = store.runs[telegramId]
+  const run = getRun(telegramId)
   if (!run)
     return
   let step = 'Reading your question'
@@ -76,7 +82,8 @@ async function watch(api: Api, telegramId: number) {
     const outcome = await follow(telegramId, run, next => (step = next), closing.signal)
     clearInterval(timer)
     await shown
-    await deliver(api, run, outcome)
+    // Stop is saved by another update, so read it again
+    await deliver(api, getRun(telegramId) ?? run, outcome)
   }
   catch (error) {
     if (closing.signal.aborted)
@@ -86,15 +93,14 @@ async function watch(api: Api, telegramId: number) {
   finally {
     clearInterval(timer)
   }
-  delete store.runs[telegramId]
-  save()
+  deleteRun(telegramId)
 }
 
 // Starts a job and hands it to the watcher. A card that offered it becomes its progress message.
 async function begin(ctx: Context, question: string, quick: boolean, start: (token: string) => Promise<Job>, card?: number) {
   const telegramId = ctx.from!.id
   const chat = ctx.chat!.id
-  if (store.runs[telegramId])
+  if (getRun(telegramId))
     return ctx.reply(t('research-busy'), { reply_markup: stopButton() })
   const token = await accessToken(telegramId)
   // The card stays, so it can be pressed again after signing in
@@ -106,8 +112,7 @@ async function begin(ctx: Context, question: string, quick: boolean, start: (tok
     await ctx.api.editMessageText(chat, card, t('research-starting'))
   try {
     const job = await start(token)
-    store.runs[telegramId] = { ...job, question, quick, telegramChat: chat, statusMessage, startedAt: Date.now() }
-    save()
+    setRun(telegramId, { ...job, question, quick, telegramChat: chat, statusMessage, startedAt: Date.now() })
   }
   catch (error) {
     ctx.logger.error(error)
@@ -121,24 +126,23 @@ function research(ctx: Context, question: string, quick: boolean, card?: number)
 }
 
 async function stop(ctx: Context) {
-  const run = store.runs[ctx.from!.id]
+  const run = getRun(ctx.from!.id)
   const token = await accessToken(ctx.from!.id)
   if (!run || !token)
     return ctx.reply(t('research-none'))
-  run.stopped = true
-  save()
+  setRun(ctx.from!.id, { ...run, stopped: true })
   await stopResearch(token, run.chatId)
   return ctx.reply(t('research-stopping'))
 }
 
 export function askForQuestion(ctx: Context) {
-  ctx.session.asking = true
+  ctx.session.asking = 'research'
   return ctx.reply(t('research-ask'))
 }
 
 export function resumeResearch(api: Api) {
-  for (const telegramId of Object.keys(store.runs))
-    void watch(api, Number(telegramId))
+  for (const telegramId of runningIds())
+    void watch(api, telegramId)
 }
 
 export function pauseResearch() {
@@ -176,7 +180,7 @@ feature.callbackQuery(/^research:(quick|deep|token|cancel):(\w+)$/, logHandle('r
 
 // A reply to an answer asks more in the same Sandworm chat
 feature.on('message:text', (ctx, next) => {
-  const thread = store.threads[`${ctx.chat.id}:${ctx.msg.reply_to_message?.message_id}`]
+  const thread = getThread(ctx.chat.id, ctx.msg.reply_to_message?.message_id)
   if (!thread || ctx.msg.text.startsWith('/'))
     return next()
   return begin(ctx, ctx.msg.text, thread.model === ctx.config.quickModel, token => askMore(token, thread, ctx.msg.text))

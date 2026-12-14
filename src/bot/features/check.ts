@@ -1,15 +1,15 @@
 import type { Context } from '#root/bot/context.js'
 import type { Status } from '#root/token-safety.js'
+import { showWallet } from '#root/bot/features/wallet.js'
+import { escape } from '#root/bot/format.js'
 import { logHandle } from '#root/bot/helpers/logging.js'
+import { chartLink } from '#root/bot/links.js'
+import { EVM_ADDRESS, SOLANA_ADDRESS } from '#root/bot/route.js'
 import { examine, find, money, NETWORKS } from '#root/token-safety.js'
+import { isMint } from '#root/wallet/solana.js'
 import { Composer, InlineKeyboard } from 'grammy'
 
-const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
-const EVM_ADDRESS = /^0x[0-9a-f]{40}$/i
 const MARKS: Record<Status, string> = { pass: '✅', warn: '⚠️', fail: '❌', unknown: '❔' }
-
-// Token names are written by strangers, and replies are sent as HTML
-export const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
 // Problems first: they are what the reader came for
 const ORDER: Status[] = ['fail', 'warn', 'pass', 'unknown']
@@ -39,22 +39,25 @@ function card(report: Awaited<ReturnType<typeof examine>>): string {
 async function sendCard(ctx: Context, network: string, address: string) {
   ctx.chatAction = 'typing'
   const report = await examine(network, address)
-  const keyboard = new InlineKeyboard().text('🔄 Check again', `check:${network}:${address}`)
+  const keyboard = new InlineKeyboard().text('🔄 Check again', `check:${network}:${address}`).text('🔔 Alert me', `alert:${network}:${address}`)
   if (report.pool)
-    keyboard.url('📈 Chart', `https://www.geckoterminal.com/${network}/pools/${report.pool}`)
+    keyboard.row().url('📈 Chart', chartLink(network, report.pool))
   await ctx.reply(card(report), { reply_markup: keyboard })
 }
 
 export async function check(ctx: Context, query: string) {
-  if (SOLANA_ADDRESS.test(query))
-    return sendCard(ctx, 'solana', query)
+  // A Solana address is a token's mint or a wallet
+  if (SOLANA_ADDRESS.test(query)) {
+    ctx.chatAction = 'typing'
+    return await isMint(query) ? sendCard(ctx, 'solana', query) : showWallet(ctx, query)
+  }
 
   ctx.chatAction = 'typing'
   const matches = await find(query)
   // An EVM address says nothing about its network, so the search finds it
   if (EVM_ADDRESS.test(query)) {
     const same = matches.find(match => match.address.toLowerCase() === query.toLowerCase())
-    return same ? sendCard(ctx, same.network, same.address) : ctx.reply('No token at that address on Base, Ethereum or BNB.')
+    return same ? sendCard(ctx, same.network, same.address) : ctx.reply(ctx.t('wallet-solana-only'))
   }
   if (matches.length === 0)
     return ctx.reply('Nothing is trading under that name.')

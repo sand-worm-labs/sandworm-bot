@@ -1,7 +1,7 @@
 // Signing in to Sandworm (OAuth 2.1 with PKCE), so the bot can act for a Telegram user.
 import { createHash, randomBytes } from 'node:crypto'
 import { config } from '#root/config.js'
-import { save, store } from '#root/sandworm/store.js'
+import { deleteAccount, getAccount, getClient, setAccount, setClient } from '#root/sandworm/store.js'
 
 interface SignIn {
   telegramId: number
@@ -36,12 +36,12 @@ async function post<T>(path: string, body: object): Promise<T> {
 
 // The bot registers itself the first time, and again if its address changes
 async function clientId() {
-  if (store.client?.redirectUri !== redirectUri) {
-    const client = await post<{ client_id: string }>('register', { client_name: 'Sandworm Telegram Bot', redirect_uris: [redirectUri] })
-    store.client = { id: client.client_id, redirectUri }
-    save()
-  }
-  return store.client.id
+  const known = getClient()
+  if (known?.redirectUri === redirectUri)
+    return known.id
+  const client = await post<{ client_id: string }>('register', { client_name: 'Sandworm Telegram Bot', redirect_uris: [redirectUri] })
+  setClient({ id: client.client_id, redirectUri })
+  return client.client_id
 }
 
 function take(key: string) {
@@ -52,12 +52,11 @@ function take(key: string) {
 
 async function keep(telegramId: number, grant: object) {
   const tokens = await post<{ access_token: string, refresh_token: string, expires_in: number }>('token', grant)
-  store.accounts[telegramId] = {
+  setAccount(telegramId, {
     access: tokens.access_token,
     refresh: tokens.refresh_token,
     expiresAt: Date.now() + tokens.expires_in * 1000,
-  }
-  save()
+  })
   return tokens.access_token
 }
 
@@ -123,19 +122,12 @@ export function unfinished(telegramId: number) {
 }
 
 export function signOut(telegramId: number) {
-  delete store.accounts[telegramId]
-  save()
+  deleteAccount(telegramId)
 }
 
-// A working access token, renewed when it has run out. Null means not signed in.
-export async function accessToken(telegramId: number) {
-  const account = store.accounts[telegramId]
-  if (!account)
-    return null
-  if (Date.now() < account.expiresAt - 60_000)
-    return account.access
+async function renew(telegramId: number, refresh: string) {
   try {
-    return await keep(telegramId, { grant_type: 'refresh_token', refresh_token: account.refresh })
+    return await keep(telegramId, { grant_type: 'refresh_token', refresh_token: refresh })
   }
   catch (error) {
     if (!(error instanceof Refused))
@@ -143,4 +135,19 @@ export async function accessToken(telegramId: number) {
     signOut(telegramId)
     return null
   }
+}
+
+// Background jobs and a command can ask at the same moment: they share one renewal
+const renewing = new Map<number, Promise<string | null>>()
+
+// A working access token, renewed when it has run out. Null means not signed in.
+export async function accessToken(telegramId: number) {
+  const account = getAccount(telegramId)
+  if (!account)
+    return null
+  if (Date.now() < account.expiresAt - 60_000)
+    return account.access
+  if (!renewing.has(telegramId))
+    renewing.set(telegramId, renew(telegramId, account.refresh).finally(() => renewing.delete(telegramId)))
+  return renewing.get(telegramId)!
 }

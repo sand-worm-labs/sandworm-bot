@@ -1,6 +1,7 @@
 import type { Context } from '#root/bot/context.js'
 import type { ListKind } from '#root/discover.js'
-import { answer, escape } from '#root/bot/features/check.js'
+import { answer } from '#root/bot/features/check.js'
+import { escape } from '#root/bot/format.js'
 import { logHandle } from '#root/bot/helpers/logging.js'
 import { listTokens } from '#root/discover.js'
 import { money } from '#root/token-safety.js'

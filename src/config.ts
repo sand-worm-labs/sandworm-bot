@@ -15,6 +15,12 @@ const baseConfigSchema = v.object({
   // OpenRouter model names. A deep answer prefers the workspace's own choice.
   quickModel: v.optional(v.string(), 'anthropic/claude-haiku-5.5'),
   deepModel: v.optional(v.string(), 'anthropic/claude-sonnet-5.5'),
+  // Solana's public address works but is rate limited; a provider's address (Helius, Triton, QuickNode) is faster
+  solanaRpcUrl: v.optional(v.pipe(v.string(), v.url()), 'https://api.mainnet-beta.solana.com'),
+  // How often alerts look: prices and liquidity, large sells, and watched wallets
+  alertPriceSeconds: v.optional(v.pipe(v.string(), v.transform(Number), v.number(), v.minValue(30)), '60'),
+  alertTradeSeconds: v.optional(v.pipe(v.string(), v.transform(Number), v.number(), v.minValue(60)), '300'),
+  alertWalletSeconds: v.optional(v.pipe(v.string(), v.transform(Number), v.number(), v.minValue(30)), '60'),
   botAdmins: v.optional(v.pipe(v.string(), v.transform(JSON.parse), v.array(v.number())), '[]'),
 })
 

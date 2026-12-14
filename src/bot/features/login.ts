@@ -1,5 +1,5 @@
 import type { Context } from '#root/bot/context.js'
-import { escape } from '#root/bot/features/check.js'
+import { escape } from '#root/bot/format.js'
 import { logHandle } from '#root/bot/helpers/logging.js'
 import { accessToken, finish, signInLink, signOut, TICKET, unfinished } from '#root/sandworm/auth.js'
 import { callTool } from '#root/sandworm/tool.js'

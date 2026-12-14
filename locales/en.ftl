@@ -15,9 +15,13 @@ ask =
 stop =
     .description = Stop the research that is running
 wallet =
-    .description = See what a wallet is doing
+    .description = What a Solana wallet holds and trades
 alerts =
-    .description = Hear when a token moves
+    .description = Your token and wallet alerts
+notebooks =
+    .description = Your Sandworm notebooks and reports
+timezone =
+    .description = Set your time zone for schedules
 login =
     .description = Connect your Sandworm account
 logout =
@@ -29,14 +33,15 @@ language =
 
 ## Bot profile
 
-profile-about = The faster way to use Sandworm research every day: token checks and trends, right in Telegram.
+profile-about = The faster way to use Sandworm research every day: token checks, wallets, alerts and notebook reports in Telegram.
 profile-description =
     The faster way to reach Sandworm research for everyday use.
 
     🛡 Check how safe a token looks
-    📈 See what is trending and what just launched
+    👛 See what a Solana wallet holds and how its trades went
+    🔔 Hear when a token drops, liquidity is pulled or big holders sell
+    📓 Run your Sandworm notebooks and get their reports here
     🔬 Ask a question and get research back
-    👛 Wallets and alerts are on the way
 
     Live data from CoinGecko.
 
@@ -49,10 +54,12 @@ welcome =
     🛡 <b>Token check</b>: a safety score out of 100
     📈 <b>Trending</b> and 🆕 <b>new tokens</b> on Solana
     🔬 <b>Research</b>: ask a question, quick answer or deep dive
-    👛 <b>Wallets</b>, 🔔 <b>alerts</b> and 📓 <b>notebooks</b> <i>(soon)</i>
+    👛 <b>Wallets</b>: what a Solana wallet holds and how its trades went
+    🔔 <b>Alerts</b>: price drops, pulled liquidity, big holders selling
+    📓 <b>Notebooks</b>: run them, schedule them, get reports here
 
     🔐 /login connects your Sandworm account.
-    Send a token name, an address or a question to start.
+    Send a token name, a token or wallet address, or a question to start.
 
 help-text =
     <b>Sandworm bot</b>
@@ -64,30 +71,56 @@ help-text =
     ⚡ /ask and a question gives a quick answer
     🔬 /research and a question does a deep one
     🛑 /stop ends the research that is running
+    👛 /wallet and a Solana address shows its holdings and trades
+    🔔 /alerts lists what you are watching
+    📓 /notebooks opens your Sandworm notebooks
     🔐 /login connects your Sandworm account
     🚪 /logout disconnects it
     ❓ /start brings the menu back
 
-    You can also just type. A token name or address gets a safety check, and a question gets an offer to research it. Solana, Base, Ethereum and BNB are covered.
+    You can also just type. A token name or address gets a safety check, a Solana wallet address gets a wallet report, and a question gets an offer to research it. Solana, Base, Ethereum and BNB are covered.
 
 ask-token = 🛡 Send a token name, like BONK, or paste its address.
 
-## Coming soon
+## Alerts
 
-soon-wallet =
-    👛 <b>Wallets</b> (coming soon)
+alerts-empty =
+    🔔 <b>No alerts yet</b>
 
-    Send a wallet address to see what it holds, what it has been buying and selling, and how those trades turned out.
+    Check a token and tap 🔔 Alert me, or open a Solana wallet and tap 🔔 Watch. You can hear when a price drops or jumps, when liquidity is pulled, when someone sells big, when a top holder sells, or when a wallet trades.
+alerts-hint = Tap one to change or remove it.
+alerts-manage = /alerts lists everything you watch.
+alerts-pick = Pick at least one level first.
+alerts-expired = This card has expired. Open the alert again.
+alerts-gone = That alert no longer exists.
+alerts-full = You are watching { $limit } already, the most this bot allows. Remove one in /alerts first.
 
-soon-alerts =
-    🔔 <b>Alerts</b> (coming soon)
+## Wallets
 
-    Watch a token and get a message when its price drops sharply, liquidity is pulled or big holders sell.
+wallet-ask = 👛 Send a Solana wallet address.
+wallet-reading = 👛 Reading this wallet… this can take half a minute.
+wallet-failed = ⚠️ Could not read this wallet just now. Try again in a minute.
+wallet-solana-only = Wallet reports cover Solana for now, and this is not a token on Solana, Base, Ethereum or BNB.
 
-soon-notebooks =
-    📓 <b>Notebooks</b> (coming soon)
+## Notebooks
 
-    Open your Sandworm notebooks and dashboards from here, and get scheduled reports in this chat.
+notebooks-legend = Newest first. ☁️ cloud notebook · 📊 live dashboard · 📬 reports come here
+notebooks-empty = This workspace has no notebooks yet.
+notebooks-pick-workspace = 🔁 Which workspace should the bot use?
+notebooks-gone = That notebook is gone, or not in this workspace.
+notebooks-browser = Runs in the browser when someone opens it, so it cannot be run or scheduled from here.
+notebooks-running = ▶️ <b>{ $title }</b> is running. The results will come here when it finishes.
+notebooks-never-ran = This notebook has not run yet. Tap ▶️ Run now.
+notebooks-reports-off = 🔕 Reports stopped
+notebooks-error = ⚠️ Sandworm did not answer. Try again in a minute.
+schedule-now = Now: runs { $when }.
+schedule-none = Not scheduled yet.
+schedule-hint = Times are in { $zone }. Each run's results come to this chat.
+
+timezone-ask = 🌍 <b>Which time zone are you in?</b>
+    Tap one, or type yours, like Europe/Paris.
+timezone-set = 🌍 Time zone set to { $zone }.
+timezone-unknown = I do not know that time zone. Try one like Africa/Lagos or America/Chicago.
 
 ## Research
 

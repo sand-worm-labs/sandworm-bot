@@ -9,13 +9,14 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=20.0.0",
+    "node": ">=22.13.0",
     "npm": ">=8.0.0"
   },
   "scripts": {
     "lint": "eslint .",
     "format": "eslint . --fix",
     "typecheck": "tsc",
+    "test": "tsx --test test/*.test.ts",
     "build": "tsc --noEmit false",
     "dev": "tsc-watch --onSuccess \"tsx ./src/main.ts\"",
     "start": "tsc && tsx ./src/main.ts",

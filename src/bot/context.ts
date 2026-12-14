@@ -7,8 +7,10 @@ import type { ParseModeFlavor } from '@grammyjs/parse-mode'
 import type { Context as DefaultContext, SessionFlavor } from 'grammy'
 
 export interface SessionData {
-  // The next message is a research question
-  asking?: boolean
+  // What the next typed message answers
+  asking?: 'research' | 'wallet' | 'timezone'
+  // The notebook to schedule once the time zone is known
+  scheduleFor?: string
 }
 
 interface ExtendedContextFlavor {

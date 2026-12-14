@@ -1,10 +1,6 @@
 import { config } from '#root/config.js'
 import { InlineKeyboard } from 'grammy'
 
-export function openSandworm() {
-  return new InlineKeyboard().url('🌐 Open Sandworm', config.sandwormUrl)
-}
-
 export function menuKeyboard() {
   return new InlineKeyboard()
     .text('🛡 Check a token', 'menu:check')
