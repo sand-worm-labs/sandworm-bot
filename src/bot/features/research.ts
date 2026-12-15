@@ -19,7 +19,7 @@ feature.command('ask', logHandle('command-ask'), ctx =>
   ctx.match ? askOrOffer(ctx, ctx.match.trim()) : askForQuestion(ctx))
 
 feature.command('research', logHandle('command-research'), ctx =>
-  ctx.match ? offerResearch(ctx, ctx.match.trim()) : askForDeepQuestion(ctx))
+  ctx.match ? askOrOffer(ctx, ctx.match.trim()) : askForQuestion(ctx))
 
 feature.command('stop', logHandle('command-stop'), stop)
 
@@ -46,7 +46,7 @@ feature.callbackQuery(researchOfferData.filter(), logHandle('research'), async (
     return ctx.editMessageText(ctx.t('research-expired'))
   if (choice === 'token')
     return withMarketData(ctx, () => check(ctx, question))
-  if (choice === 'quick' && isAgentOn())
+  if (isAgentOn())
     return askAgent(ctx, question)
   return research(ctx, question, choice === 'quick', ctx.callbackQuery.message?.message_id)
 })
@@ -57,9 +57,11 @@ feature.callbackQuery(researchButtonData.filter(), logHandle('research-button'),
   const question = offeredQuestion(id)
   if (!question)
     return ctx.reply(ctx.t('research-expired'))
+  if (isAgentOn())
+    return askAgent(ctx, question)
   if (depth !== 'quick')
     return offerResearch(ctx, question)
-  return isAgentOn() ? askAgent(ctx, question) : research(ctx, question, true)
+  return research(ctx, question, true)
 })
 
 // A reply to an answer asks more in the same Sandworm chat

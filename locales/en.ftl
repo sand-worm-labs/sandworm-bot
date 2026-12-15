@@ -141,7 +141,7 @@ agent-busy = ⏳ Still working on your last message. One moment.
 agent-failed = ⚠️ Something went wrong answering that. Try again in a moment.
 agent-out-of-credit = 🪫 You've used up your free AI credit. Join our Discord to get more.
 agent-discord = 💬 Join our Discord
-agent-deep-research = 🔬 Deep research report
+agent-deep-research = 🔬 Research this in depth
 agent-reset = 🧹 Fresh start: I've forgotten our conversation.
 research-offer =
     🔬 <b>Research this?</b>

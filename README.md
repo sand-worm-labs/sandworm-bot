@@ -6,13 +6,13 @@ Sandworm on Telegram: check a token, read a wallet, get alerts, run your noteboo
 
 - **Token safety** (`/check`): a 0 to 100 score for a token on Solana, Base, Ethereum or BNB, with the reason for each check. Solana tokens are also checked for mint and freeze authority.
 - **Discover** (`/trending`, `/new`): trending Solana tokens and today's launches.
-- **Research** (`/ask`, `/research`): a Sandworm agent answers in a notebook. `/stop` ends it.
+- **Research** (`/ask`, `/research`): the chat agent researches with market tools and its researcher, checker and writer, then replies here. `/stop` ends notebook runs.
 - **Wallets** (`/wallet`, or paste a Solana address): what the wallet holds, its recent trades with the price paid, and how they have done since: buys now up or down, sells before a rise or a fall, profit on tokens it bought and sold, and what it still holds of its buys.
 - **Alerts** (`/alerts`, or 🔔 on a token or wallet): a token's price falling or jumping within an hour, liquidity pulled, a single large sell, a top-20 holder selling, or a watched wallet trading. Each alert links to the check, the chart, the transaction and a one-tap "why?" research.
-- **Long work**: deep research and notebook runs open with a picture of the steps ahead, a 👀 Watch it live button (the notebook in Sandworm, being built) and the promise of a message when done. That message is new, so Telegram alerts you: a picture of the main finding and its key numbers, a 📖 Read the report link (unlisted: anyone with the link, listed nowhere) and ✏️ Open editable.
+- **Long work**: the chat agent hands deeper research to its researcher, checker and writer, then replies in Telegram. Notebook runs can still be started from `/notebooks`; each new run's results are sent to the chat.
 - **Notebooks** (`/notebooks`): your Sandworm notebooks. Run one, read its latest results, schedule it (`/timezone` sets your zone), and get each new run's results in the chat.
 
-Everyone gets a Sandworm account through their Telegram account the first time they write: the bot signs them in the way Telegram's login widget does, with its own token, so Sandworm's API must have the same token as `TELEGRAM_BOT_TOKEN`. There is no other sign-in: no /login or /logout.
+Everyone gets a Sandworm account through their Telegram account the first time they write: the bot signs them in the way Telegram's login widget does, with its own token, so Sandworm's API must have the same token as `TELEGRAM_BOT_TOKEN`. There is no other sign-in: no /login or /logout. The chat agent uses each person's OpenRouter key; set `OPENROUTER_MANAGEMENT_KEY` to create one with a $0.50 limit for each person.
 
 ## CoinGecko
 

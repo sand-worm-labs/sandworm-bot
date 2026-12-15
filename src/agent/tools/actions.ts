@@ -78,7 +78,7 @@ export function actionTools(turn: Turn, telegramId: number, extras: Extras) {
 
     offer_deep_research: tool(turn, {
       id: 'offer_deep_research',
-      description: 'Offer a deep research report as a button: Sandworm builds a notebook with on-chain data, charts and a write-up, in about 5 to 15 minutes. Offer it when the question needs more than you can find here (history over many days, on-chain flows, comparisons with numbers, a backtest). Write the question as the report\'s title, and say in one line what the report would add.',
+      description: 'Offer a deeper research answer as a button. Pressing it runs the research team and returns the findings in this chat. Offer it when the question needs more than you can find here (history over many days, on-chain flows, comparisons with numbers, a backtest). Write the research question clearly and say in one line what more it will answer.',
       input: z.object({ question: z.string().min(5).max(300) }),
       run: async ({ question }) => {
         extras.deepResearch = question

@@ -1,7 +1,7 @@
 // The menu's buttons, and messages typed without a command
 import type { Context } from '#root/bot/context.js'
 import { menuData } from '#root/bot/callback-data/menu.js'
-import { askOrOffer } from '#root/bot/handlers/agent.js'
+import { askAgent, askOrOffer } from '#root/bot/handlers/agent.js'
 import { showAlerts } from '#root/bot/handlers/alerts.js'
 import { check, withMarketData } from '#root/bot/handlers/check.js'
 import { sendList } from '#root/bot/handlers/discover.js'
@@ -9,6 +9,7 @@ import { showNotebooks, typedZone } from '#root/bot/handlers/notebooks.js'
 import { askForQuestion, offerResearch } from '#root/bot/handlers/research.js'
 import { showWallet } from '#root/bot/handlers/wallet.js'
 import { showHelp } from '#root/bot/handlers/welcome.js'
+import { isAgentOn } from '#root/agent/keys.js'
 import { logHandle } from '#root/bot/helpers/logging.js'
 import { route, SOLANA_ADDRESS } from '#root/bot/helpers/route.js'
 import { Composer } from 'grammy'
@@ -20,7 +21,7 @@ function answerAsked(ctx: Context, text: string) {
   if (asked === 'timezone')
     return typedZone(ctx, text)
   if (asked === 'deep')
-    return offerResearch(ctx, text)
+    return isAgentOn() ? askAgent(ctx, text) : offerResearch(ctx, text)
   if (asked === 'wallet')
     return SOLANA_ADDRESS.test(text) ? showWallet(ctx, text) : ctx.reply(ctx.t('wallet-solana-only'))
   return askOrOffer(ctx, text)

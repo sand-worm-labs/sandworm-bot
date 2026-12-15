@@ -2,6 +2,8 @@ import process from 'node:process'
 import { API_CONSTANTS } from 'grammy'
 import * as v from 'valibot'
 
+const DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash'
+
 const baseConfigSchema = v.object({
   debug: v.optional(v.pipe(v.string(), v.transform(JSON.parse), v.boolean()), 'false'),
   logLevel: v.optional(v.pipe(v.string(), v.picklist(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'])), 'info'),
@@ -15,10 +17,9 @@ const baseConfigSchema = v.object({
   // Where the bot's own small web server listens. In a container, set SERVER_HOST=0.0.0.0.
   serverHost: v.optional(v.string(), '127.0.0.1'),
   serverPort: v.optional(v.pipe(v.string(), v.transform(Number), v.number()), '8787'),
-  // OpenRouter models for research in the Sandworm workspace, which Sandworm pays for: a cheap Claude model for a quick
-  // answer, the best one for deep research. The workspace's own model (/settings) is never used for them.
-  quickModel: v.optional(v.string(), 'anthropic/claude-haiku-5.5'),
-  deepModel: v.optional(v.string(), 'anthropic/claude-fable-5.2'),
+  // Optional model overrides; DeepSeek V4.1 Flash is the default for chat and research.
+  quickModel: v.optional(v.string(), DEFAULT_MODEL),
+  deepModel: v.optional(v.string(), DEFAULT_MODEL),
   // The chat agent, as in Sandworm Stocks: each person gets an OpenRouter key of their own, with free credit, made with the
   // management key. OPENROUTER_API_KEY is a shared key for trying it locally. With neither, typed questions go to Sandworm.
   openrouterManagementKey: v.optional(v.string()),
@@ -26,8 +27,8 @@ const baseConfigSchema = v.object({
   // Two models, each among the cheapest that can call tools, paid by the bot on the person's key: one talks with the
   // person, one digs into a question without a notebook. Qwen 3.7 Flash ($0.03/$0.13 per M tokens) and GPT-5 nano
   // ($0.05/$0.40) cost a third to a half of Haiku 5.5 (OpenRouter prices, 2026-12-15).
-  chatModel: v.optional(v.string(), 'qwen/qwen3.7-flash'),
-  researchModel: v.optional(v.string(), 'openai/gpt-5-nano'),
+  chatModel: v.optional(v.string(), DEFAULT_MODEL),
+  researchModel: v.optional(v.string(), DEFAULT_MODEL),
   // The most tokens one message may use, the chat agent's and its research sub-agents' together. It is the only limit on a
   // message: there is no step count and no clock.
   agentMaxTokens: v.optional(v.pipe(v.string(), v.transform(Number), v.number(), v.minValue(1)), '1000000'),
