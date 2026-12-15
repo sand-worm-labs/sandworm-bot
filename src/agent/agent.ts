@@ -48,15 +48,15 @@ export async function answer(telegramId: number, said: Said, onResearch?: () => 
       ...marketTools(turn),
       ...actionTools(turn, telegramId, extras),
     },
-    agents: await researchTeam(turn, asker, budget),
+    agents: await raceAbort(researchTeam(turn, asker, budget), signal),
     defaultOptions: { ...budget.limits, delegation: delegationFor(asker, budget), abortSignal: signal },
   })
   const message = { id: said.id, role: 'user' as const, createdAt: new Date(), content: { format: 2 as const, parts: [{ type: 'text' as const, text: said.text }] } }
-  const result = await agent.generate([message], {
+  const result = await raceAbort(agent.generate([message], {
     memory: conversationOf(telegramId),
     providerOptions: providerOptionsFor(telegramId),
     abortSignal: signal,
-  })
+  }), signal)
   signal.throwIfAborted()
 
   const text = finalAnswer(result.steps, CLOSING_TOOLS) || CUT_SHORT
