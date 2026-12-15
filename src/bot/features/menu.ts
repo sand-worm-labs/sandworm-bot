@@ -1,19 +1,17 @@
 // The menu's buttons, and messages typed without a command
 import type { Context } from '#root/bot/context.js'
-import type { ListKind } from '#root/discover.js'
-import { showAlerts } from '#root/bot/features/alerts.js'
-import { answer, check } from '#root/bot/features/check.js'
-import { sendList } from '#root/bot/features/discover.js'
-import { showAccount } from '#root/bot/features/login.js'
-import { showNotebooks, typedZone } from '#root/bot/features/notebooks.js'
-import { askForQuestion, offerResearch } from '#root/bot/features/research.js'
-import { showWallet } from '#root/bot/features/wallet.js'
+import { menuData } from '#root/bot/callback-data/menu.js'
+import { askOrOffer } from '#root/bot/handlers/agent.js'
+import { showAlerts } from '#root/bot/handlers/alerts.js'
+import { check, withMarketData } from '#root/bot/handlers/check.js'
+import { sendList } from '#root/bot/handlers/discover.js'
+import { showNotebooks, typedZone } from '#root/bot/handlers/notebooks.js'
+import { askForQuestion, offerResearch } from '#root/bot/handlers/research.js'
+import { showWallet } from '#root/bot/handlers/wallet.js'
+import { showHelp } from '#root/bot/handlers/welcome.js'
 import { logHandle } from '#root/bot/helpers/logging.js'
-import { menuKeyboard } from '#root/bot/keyboards/menu.js'
-import { route, SOLANA_ADDRESS } from '#root/bot/route.js'
+import { route, SOLANA_ADDRESS } from '#root/bot/helpers/route.js'
 import { Composer } from 'grammy'
-
-const help = (ctx: Context) => ctx.reply(ctx.t('help-text'), { reply_markup: menuKeyboard() })
 
 // The answer to a question the bot just asked
 function answerAsked(ctx: Context, text: string) {
@@ -21,23 +19,30 @@ function answerAsked(ctx: Context, text: string) {
   ctx.session.asking = undefined
   if (asked === 'timezone')
     return typedZone(ctx, text)
+  if (asked === 'deep')
+    return offerResearch(ctx, text)
   if (asked === 'wallet')
     return SOLANA_ADDRESS.test(text) ? showWallet(ctx, text) : ctx.reply(ctx.t('wallet-solana-only'))
-  return offerResearch(ctx, text)
+  return askOrOffer(ctx, text)
 }
 
 const composer = new Composer<Context>()
 
 const feature = composer.chatType('private')
 
-feature.callbackQuery(/^menu:(\w+)$/, logHandle('menu'), async (ctx) => {
-  const [, choice] = ctx.match as RegExpMatchArray
+feature.callbackQuery(menuData.filter({ choice: 'check' }), logHandle('menu'), async (ctx) => {
   await ctx.answerCallbackQuery()
-  if (choice === 'check')
-    return ctx.reply(ctx.t('ask-token'))
-  if (choice === 'research')
-    return askForQuestion(ctx)
-  return help(ctx)
+  return ctx.reply(ctx.t('ask-token'))
+})
+
+feature.callbackQuery(menuData.filter({ choice: 'research' }), logHandle('menu'), async (ctx) => {
+  await ctx.answerCallbackQuery()
+  return askForQuestion(ctx)
+})
+
+feature.callbackQuery(menuData.filter({ choice: 'help' }), logHandle('menu'), async (ctx) => {
+  await ctx.answerCallbackQuery()
+  return showHelp(ctx)
 })
 
 feature.on('message:text', logHandle('typed-message'), (ctx, next) => {
@@ -49,20 +54,18 @@ feature.on('message:text', logHandle('typed-message'), (ctx, next) => {
   const wanted = route(text)
   switch (wanted.kind) {
     case 'token':
-      return answer(ctx, () => check(ctx, wanted.query))
-    case 'account':
-      return showAccount(ctx, ctx.from.id)
+      return withMarketData(ctx, () => check(ctx, wanted.query))
     case 'trending':
     case 'new':
-      return answer(ctx, () => sendList(ctx, wanted.kind as ListKind))
+      return withMarketData(ctx, () => sendList(ctx, wanted.kind as 'trending' | 'new'))
     case 'alerts':
       return showAlerts(ctx)
     case 'notebooks':
       return showNotebooks(ctx)
     case 'help':
-      return help(ctx)
+      return showHelp(ctx)
     default:
-      return offerResearch(ctx, text)
+      return askOrOffer(ctx, text)
   }
 })
 

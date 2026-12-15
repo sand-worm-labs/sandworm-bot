@@ -1,8 +1,8 @@
 // One picture per kind of message. Each shows the few numbers that matter; the caption carries the detail.
 import type { WalletReport } from '#root/wallet/report.js'
-import { percent, quantity, shortAddress, signed, usd } from '#root/bot/format.js'
+import { percent, quantity, shortAddress, signed, usd } from '#root/bot/helpers/format.js'
 import { bars, DIM, fit, frame, H, header, line, logo, PAD, pills, rowBars, SOFT, text, W, wrap } from '#root/images/brand.js'
-import { NETWORKS } from '#root/token-safety.js'
+import { NETWORKS } from '#root/market/token-safety.js'
 
 const price = (value: number | null) => (value === null ? 'n/a' : `$${quantity(value)}`)
 const money = (value: number | null) => (value === null ? 'n/a' : usd(value))

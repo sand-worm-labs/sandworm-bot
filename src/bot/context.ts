@@ -8,7 +8,7 @@ import type { Context as DefaultContext, SessionFlavor } from 'grammy'
 
 export interface SessionData {
   // What the next typed message answers
-  asking?: 'research' | 'wallet' | 'timezone'
+  asking?: 'research' | 'deep' | 'wallet' | 'timezone'
   // The notebook to schedule once the time zone is known
   scheduleFor?: string
 }

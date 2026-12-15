@@ -6,13 +6,13 @@ Sandworm on Telegram: check a token, read a wallet, get alerts, run your noteboo
 
 - **Token safety** (`/check`): a 0 to 100 score for a token on Solana, Base, Ethereum or BNB, with the reason for each check. Solana tokens are also checked for mint and freeze authority.
 - **Discover** (`/trending`, `/new`): trending Solana tokens and today's launches.
-- **Research** (`/ask`, `/research`): connect your Sandworm account and a Sandworm agent answers in a notebook. `/stop` ends it.
+- **Research** (`/ask`, `/research`): a Sandworm agent answers in a notebook. `/stop` ends it.
 - **Wallets** (`/wallet`, or paste a Solana address): what the wallet holds, its recent trades with the price paid, and how they have done since: buys now up or down, sells before a rise or a fall, profit on tokens it bought and sold, and what it still holds of its buys.
 - **Alerts** (`/alerts`, or 🔔 on a token or wallet): a token's price falling or jumping within an hour, liquidity pulled, a single large sell, a top-20 holder selling, or a watched wallet trading. Each alert links to the check, the chart, the transaction and a one-tap "why?" research.
 - **Long work**: deep research and notebook runs open with a picture of the steps ahead, a 👀 Watch it live button (the notebook in Sandworm, being built) and the promise of a message when done. That message is new, so Telegram alerts you: a picture of the main finding and its key numbers, a 📖 Read the report link (unlisted: anyone with the link, listed nowhere) and ✏️ Open editable.
 - **Notebooks** (`/notebooks`): your Sandworm notebooks. Run one, read its latest results, schedule it (`/timezone` sets your zone), and get each new run's results in the chat.
 
-Everyone gets a Sandworm account through their Telegram account the first time they write: the bot signs them in the way Telegram's login widget does, with its own token, so Sandworm's API must have the same token as `TELEGRAM_BOT_TOKEN`. Someone who already has a Sandworm account can switch to it from /login (OAuth), and /logout goes back.
+Everyone gets a Sandworm account through their Telegram account the first time they write: the bot signs them in the way Telegram's login widget does, with its own token, so Sandworm's API must have the same token as `TELEGRAM_BOT_TOKEN`. There is no other sign-in: no /login or /logout.
 
 ## CoinGecko
 
@@ -61,11 +61,10 @@ npm run dev
 
 `npm test` runs the tests.
 
-Sign-in returns to `http://127.0.0.1:8787`, so it works on the computer running the bot. When hosting it, set `SIGN_IN_URL` to its public https address.
 
 ## Hosting
 
-It runs on the Stocks server as its own container, beside the Stocks stack and behind its Traefik proxy: see [`deploy/docker-compose.yml`](deploy/docker-compose.yml). Only the sign-in return page is public, at `https://stocks.sandwormlab.xyz/telegram/callback`; the bot polls Telegram. Postgres runs beside it in the same compose file, on a network of its own, with its data in the `postgres` volume; set `POSTGRES_PASSWORD` in `/opt/sandworm-bot/.env` (`openssl rand -hex 24`). To update it, copy the source to `/opt/sandworm-bot/app` and run `docker compose up -d --build` in `/opt/sandworm-bot`.
+It runs on the Stocks server as its own container, beside the Stocks stack: see [`deploy/docker-compose.yml`](deploy/docker-compose.yml). Nothing of it is public; the bot polls Telegram. Postgres runs beside it in the same compose file, on a network of its own, with its data in the `postgres` volume; set `POSTGRES_PASSWORD` in `/opt/sandworm-bot/.env` (`openssl rand -hex 24`). To update it, copy the source to `/opt/sandworm-bot/app` and run `docker compose up -d --build` in `/opt/sandworm-bot`.
 
 Only one copy of the bot may run at a time: Telegram hands each message to one poller, so stop the server copy before running `npm run dev` with the same token.
 

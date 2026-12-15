@@ -17,9 +17,19 @@ export class CoinGeckoError extends Error {
   }
 }
 
-// CoinGecko's on-chain API with our key. A busy or failing answer is tried again a few times.
-export async function coingecko<T>(path: string, params: Record<string, string> = {}): Promise<T> {
-  const url = `https://pro-api.coingecko.com/api/v3/onchain/${path}?${new URLSearchParams(params)}`
+// CoinGecko's on-chain API (pools and tokens on a chain) with our key
+export function coingecko<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+  return request<T>(`onchain/${path}`, params)
+}
+
+// CoinGecko's coin API: coins as listed across exchanges, with market caps, rankings and news-free descriptions
+export function coingeckoCoins<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+  return request<T>(path, params)
+}
+
+// A busy or failing answer is tried again a few times
+async function request<T>(path: string, params: Record<string, string>): Promise<T> {
+  const url = `https://pro-api.coingecko.com/api/v3/${path}?${new URLSearchParams(params)}`
   for (let attempt = 0; ; attempt++) {
     await slot()
     const response = await fetch(url, {

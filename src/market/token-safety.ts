@@ -1,5 +1,5 @@
 // The same checklist as the "Is this token safe?" notebook: change both together until the score lives in Sandworm.
-import { coingecko } from '#root/coingecko.js'
+import { coingecko } from '#root/market/coingecko.js'
 
 export const NETWORKS: Record<string, string> = { solana: 'Solana', base: 'Base', eth: 'Ethereum', bsc: 'BNB' }
 

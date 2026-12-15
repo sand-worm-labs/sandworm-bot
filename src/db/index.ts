@@ -4,6 +4,8 @@ import { ENTITIES, Seen } from '#root/db/entities.js'
 import { importSqlite } from '#root/db/import-sqlite.js'
 import { Start1765900000000 } from '#root/db/migrations/1765900000000-start.js'
 import { AccountVia1766000000000 } from '#root/db/migrations/1766000000000-account-via.js'
+import { Agent1766100000000 } from '#root/db/migrations/1766100000000-agent.js'
+import { ResearchNotebooks1766200000000 } from '#root/db/migrations/1766200000000-research-notebooks.js'
 import pg from 'pg'
 import { DataSource } from 'typeorm'
 
@@ -14,7 +16,7 @@ export const db = new DataSource({
   type: 'postgres',
   url: config.databaseUrl,
   entities: ENTITIES,
-  migrations: [Start1765900000000, AccountVia1766000000000],
+  migrations: [Start1765900000000, AccountVia1766000000000, Agent1766100000000, ResearchNotebooks1766200000000],
   migrationsTransactionMode: 'each',
 })
 

@@ -1,5 +1,5 @@
 // What a watch can listen for, the levels a person picks from, and how each is said
-import { usd } from '#root/bot/format.js'
+import { usd } from '#root/bot/helpers/format.js'
 
 export type TokenRule = 'fall' | 'jump' | 'drain' | 'sell' | 'holder'
 export type WalletRule = 'trade'

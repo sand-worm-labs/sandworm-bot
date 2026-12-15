@@ -167,4 +167,41 @@ export class Report {
   once!: boolean
 }
 
-export const ENTITIES = [Setting, User, Account, RunRow, ThreadRow, Watch, Sample, Seen, Report]
+// Each person's own OpenRouter key for the chat agent, made the first time they need it. The key is told once and can't
+// be read again, so it is kept, like a sign-in.
+@Entity('model_keys')
+export class ModelKey {
+  @PrimaryColumn({ type: 'bigint', name: 'telegram_id' })
+  telegramId!: number
+
+  @Column({ type: 'text' })
+  hash!: string
+
+  @Column({ type: 'text' })
+  key!: string
+}
+
+// The notebook a question's research went into, so asking it again updates that notebook instead of making another.
+// `question` is the question as questionKey writes it; quick answers all share one.
+@Entity('research_notebooks')
+export class ResearchNotebook {
+  @PrimaryColumn({ type: 'bigint', name: 'telegram_id' })
+  telegramId!: number
+
+  @PrimaryColumn({ type: 'text' })
+  question!: string
+
+  @Column({ type: 'text', name: 'workspace_id' })
+  workspaceId!: string
+
+  @Column({ type: 'text', name: 'notebook_id' })
+  notebookId!: string
+
+  @Column({ type: 'text' })
+  url!: string
+
+  @Column({ type: 'bigint', name: 'updated_at' })
+  updatedAt!: number
+}
+
+export const ENTITIES = [Setting, User, Account, RunRow, ThreadRow, Watch, Sample, Seen, Report, ModelKey, ResearchNotebook]

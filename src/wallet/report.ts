@@ -1,6 +1,6 @@
 // What a Solana wallet holds, what it traded lately, and how those trades have done since
 import type { Trade } from '#root/wallet/trades.js'
-import { tokenInfo } from '#root/prices.js'
+import { tokenInfo } from '#root/market/prices.js'
 import { holdings, movements, SOL } from '#root/wallet/solana.js'
 import { price, tradesOf } from '#root/wallet/trades.js'
 

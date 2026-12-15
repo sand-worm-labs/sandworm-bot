@@ -12,14 +12,29 @@ const baseConfigSchema = v.object({
   botAllowedUpdates: v.optional(v.pipe(v.string(), v.transform(JSON.parse), v.array(v.picklist(API_CONSTANTS.ALL_UPDATE_TYPES))), '[]'),
   sandwormUrl: v.optional(v.pipe(v.string(), v.url()), 'https://app.sandwormlab.xyz'),
   sandwormMcpUrl: v.optional(v.pipe(v.string(), v.url()), 'https://mcp.sandwormlab.xyz/mcp'),
-  // Where the browser returns after sign-in: this bot's public address, which may sit under a path (https://example.com/telegram/)
-  signInUrl: v.optional(v.pipe(v.string(), v.url()), 'http://127.0.0.1:8787'),
   // Where the bot's own small web server listens. In a container, set SERVER_HOST=0.0.0.0.
   serverHost: v.optional(v.string(), '127.0.0.1'),
   serverPort: v.optional(v.pipe(v.string(), v.transform(Number), v.number()), '8787'),
-  // OpenRouter model names: a light one for quick answers, a strong one for reports
+  // OpenRouter models for research in the Sandworm workspace, which Sandworm pays for: a cheap Claude model for a quick
+  // answer, the best one for deep research. The workspace's own model (/settings) is never used for them.
   quickModel: v.optional(v.string(), 'anthropic/claude-haiku-5.5'),
-  deepModel: v.optional(v.string(), 'anthropic/claude-sonnet-5.5'),
+  deepModel: v.optional(v.string(), 'anthropic/claude-fable-5.2'),
+  // The chat agent, as in Sandworm Stocks: each person gets an OpenRouter key of their own, with free credit, made with the
+  // management key. OPENROUTER_API_KEY is a shared key for trying it locally. With neither, typed questions go to Sandworm.
+  openrouterManagementKey: v.optional(v.string()),
+  openrouterApiKey: v.optional(v.string()),
+  // Two models, each among the cheapest that can call tools, paid by the bot on the person's key: one talks with the
+  // person, one digs into a question without a notebook. Qwen 3.7 Flash ($0.03/$0.13 per M tokens) and GPT-5 nano
+  // ($0.05/$0.40) cost a third to a half of Haiku 5.5 (OpenRouter prices, 2026-12-15).
+  chatModel: v.optional(v.string(), 'qwen/qwen3.7-flash'),
+  researchModel: v.optional(v.string(), 'openai/gpt-5-nano'),
+  // The most tokens one message may use, the chat agent's and its research sub-agents' together. It is the only limit on a
+  // message: there is no step count and no clock.
+  agentMaxTokens: v.optional(v.pipe(v.string(), v.transform(Number), v.number(), v.minValue(1)), '1000000'),
+  // Web search for the agent's research; without it, research reads market data only
+  exaApiKey: v.optional(v.string()),
+  // Where people are sent when their free AI credit is spent
+  discordUrl: v.optional(v.pipe(v.string(), v.url()), 'https://discord.gg/pftQtpcjK2'),
   // Solana's public address works but is rate limited; a provider's address (Helius, Triton, QuickNode) is faster
   solanaRpcUrl: v.optional(v.pipe(v.string(), v.url()), 'https://api.mainnet-beta.solana.com'),
   // How often alerts look: prices and liquidity, large sells, and watched wallets

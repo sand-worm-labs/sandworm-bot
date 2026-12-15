@@ -13,3 +13,8 @@ export const i18n = new I18n<Context>({
 })
 
 export const isMultipleLocales = i18n.locales.length > 1
+
+// Text for messages sent outside an update, where there is no ctx.t: research that runs on, alerts, reports
+export function translate(key: string, values?: Record<string, string>) {
+  return i18n.t('en', key, values)
+}

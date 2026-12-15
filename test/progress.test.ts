@@ -1,7 +1,7 @@
 import type { Cell } from '#root/notebooks/api.js'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { friendlyError, Progress } from '#root/bot/progress.js'
+import { friendlyError, Progress } from '#root/bot/helpers/progress.js'
 import { chatFailure } from '#root/sandworm/research.js'
 
 const MINUTE = 60_000
@@ -65,7 +65,7 @@ test('what the agent does shows in the status and the log', () => {
 })
 
 test('errors from the AI service become a next step', () => {
-  assert.match(chatFailure('status_code: 402, model_name: anthropic/claude-sonnet-5.5, body: {"error":"Insufficient credits"}'), /out of OpenRouter credits/)
+  assert.match(chatFailure('status_code: 402, model_name: anthropic/claude-sonnet-5.5, body: {"error":"Insufficient credits"}'), /used up. Join our Discord/)
   assert.match(chatFailure('status_code: 429, body: rate limited'), /busy right now/)
   assert.match(chatFailure('This endpoint\'s maximum context length is 200000 tokens'), /too long for the model/)
   assert.equal(chatFailure('\nWeird thing happened\nTraceback'), 'Sandworm hit an error: Weird thing happened')

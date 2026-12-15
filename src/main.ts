@@ -4,9 +4,10 @@
 import type { PollingConfig, WebhookConfig } from '#root/config.js'
 import type { RunnerHandle } from '@grammyjs/runner'
 import process from 'node:process'
-import { startBackground, stopBackground } from '#root/bot/background.js'
+import { closeMemory, openMemory } from '#root/agent/memory.js'
 import { createBot } from '#root/bot/index.js'
 import { setProfile } from '#root/bot/profile.js'
+import { startWorkers, stopWorkers } from '#root/bot/workers/index.js'
 import { config } from '#root/config.js'
 import { db, openDatabase } from '#root/db/index.js'
 import { logger } from '#root/logger.js'
@@ -20,7 +21,7 @@ async function startPolling(config: PollingConfig) {
   })
   let runner: undefined | RunnerHandle
 
-  // In polling mode the server is only there for the browser to return to after sign-in
+  // In polling mode the server only answers the health check
   const serverManager = createServerManager(createServer({ bot, config, logger }), {
     host: config.serverHost,
     port: config.serverPort,
@@ -29,10 +30,11 @@ async function startPolling(config: PollingConfig) {
   // graceful shutdown
   onShutdown(async () => {
     logger.info('Shutdown')
-    stopBackground()
+    stopWorkers()
     await runner?.stop()
     await serverManager.stop()
     await db.destroy()
+    await closeMemory()
   })
 
   await Promise.all([
@@ -55,7 +57,7 @@ async function startPolling(config: PollingConfig) {
     msg: 'Bot running...',
     username: bot.botInfo.username,
   })
-  await startBackground(bot.api)
+  await startWorkers(bot.api)
 }
 
 async function startWebhook(config: WebhookConfig) {
@@ -76,9 +78,10 @@ async function startWebhook(config: WebhookConfig) {
   // graceful shutdown
   onShutdown(async () => {
     logger.info('Shutdown')
-    stopBackground()
+    stopWorkers()
     await serverManager.stop()
     await db.destroy()
+    await closeMemory()
   })
 
   // to prevent receiving updates before the bot is ready
@@ -101,11 +104,12 @@ async function startWebhook(config: WebhookConfig) {
     msg: 'Webhook was set',
     url: config.botWebhook,
   })
-  await startBackground(bot.api)
+  await startWorkers(bot.api)
 }
 
 try {
   await openDatabase()
+  await openMemory()
   if (config.isWebhookMode)
     await startWebhook(config)
   else if (config.isPollingMode)

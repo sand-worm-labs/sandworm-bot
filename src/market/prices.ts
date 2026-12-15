@@ -1,5 +1,5 @@
 // Token facts from CoinGecko for many tokens at once, and a token's price at an earlier hour
-import { coingecko } from '#root/coingecko.js'
+import { coingecko } from '#root/market/coingecko.js'
 
 export interface TokenInfo { symbol: string, name: string, price: number | null, liquidity: number | null, pool: string | null }
 

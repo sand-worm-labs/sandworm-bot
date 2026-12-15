@@ -1,5 +1,5 @@
-import type { Search } from '#root/token-safety.js'
-import { coingecko } from '#root/coingecko.js'
+import type { Search } from '#root/market/token-safety.js'
+import { coingecko } from '#root/market/coingecko.js'
 
 // A launch only counts once there is money in it: seconds-old pools show nothing at all
 const LISTS = {

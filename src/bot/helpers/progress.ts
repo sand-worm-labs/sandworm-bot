@@ -2,7 +2,7 @@
 // worth a message of their own (a step that failed, one that is taking long). No network calls: the watcher feeds it.
 import type { Cell } from '#root/notebooks/api.js'
 import type { Activity } from '#root/sandworm/research.js'
-import { clock, duration, escape } from '#root/bot/format.js'
+import { clock, duration, escape } from '#root/bot/helpers/format.js'
 import { STEPS } from '#root/sandworm/research.js'
 
 // A step running this long gets a message, once

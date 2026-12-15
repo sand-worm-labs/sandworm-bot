@@ -3,7 +3,7 @@ import type { Bot } from '#root/bot/index.js'
 import type { Logger } from '#root/logger.js'
 import { i18n } from '#root/bot/i18n.js'
 
-const COMMANDS = ['start', 'check', 'trending', 'new', 'ask', 'research', 'stop', 'wallet', 'alerts', 'notebooks', 'settings', 'model', 'timezone', 'login', 'logout', 'help']
+const COMMANDS = ['start', 'check', 'trending', 'new', 'ask', 'research', 'reset', 'stop', 'wallet', 'alerts', 'notebooks', 'settings', 'model', 'timezone', 'help']
 
 export async function setProfile(bot: Bot, logger: Logger) {
   try {

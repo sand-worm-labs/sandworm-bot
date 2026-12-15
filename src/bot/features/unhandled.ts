@@ -10,8 +10,9 @@ feature.on('message', logHandle('unhandled-message'), (ctx) => {
   return ctx.reply(ctx.t('unhandled'))
 })
 
+// A button from an older message, whose code this version no longer reads
 feature.on('callback_query', logHandle('unhandled-callback-query'), (ctx) => {
-  return ctx.answerCallbackQuery()
+  return ctx.answerCallbackQuery(ctx.t('button-expired'))
 })
 
 export { composer as unhandledFeature }

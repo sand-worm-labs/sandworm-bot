@@ -35,24 +35,39 @@ function today() {
   return `Today is ${now.toISOString().slice(0, 10)} (UTC), so yesterday was ${yesterday.toISOString().slice(0, 10)}.`
 }
 
-function brief(question: string, quick: boolean) {
+// Asked again, a report is rebuilt in the notebook it already has
+const UPDATE = 'This notebook already holds the report on this question. Update it in place with today\'s data: re-run its cells, fix any that fail, and refresh the numbers, charts and write-up. Do not build a second copy of the report.'
+
+function brief(question: string, quick: boolean, updating: boolean) {
   const wallet = SOLANA_ADDRESS.test(question) ? ` ${SOLANA_WALLET}` : ''
+  const update = updating ? ` ${UPDATE}` : ''
   return `${question}
 
-(Sent from Telegram. ${today()}${wallet} ${DEPTH[quick ? 'quick' : 'deep']} Lead with the main finding.)`
+(Sent from Telegram. ${today()}${wallet}${update} ${DEPTH[quick ? 'quick' : 'deep']} Lead with the main finding.)`
 }
 
 // Sandworm takes at most 2000 characters a message, and the brief rides along with the question
-export const MAX_QUESTION = 2000 - brief('', false).length - SOLANA_WALLET.length - 1
+export const MAX_QUESTION = 2000 - brief('', false, true).length - SOLANA_WALLET.length - 1
 
-export async function startResearch(token: string, question: string, quick: boolean, workspace: Workspace): Promise<Job> {
-  const notebook = await callTool<{ notebookId: string, workspaceId: string, url: string }>(token, 'create_notebook', { title: question.slice(0, 80), workspaceId: workspace.id })
-  // Deep research uses the workspace's model, set in Sandworm or with /model; a quick answer a light one
-  const model = quick ? config.quickModel : workspace.assistantModel || config.deepModel
+// The notebook research goes in, when it is not a new one
+export interface Notebook { notebookId: string, workspaceId: string, url: string }
+
+// Sandworm's answer when a kept notebook was deleted
+export const isGone = (error: unknown) => error instanceof Error && /document not found/i.test(error.message)
+
+function createNotebook(token: string, title: string, workspace: Workspace) {
+  return callTool<Notebook>(token, 'create_notebook', { title: title.slice(0, 80), workspaceId: workspace.id })
+}
+
+// Research in its own new notebook, or in `kept`. A quick answer in a kept notebook is a new question there, not an update.
+export async function startResearch(token: string, question: string, quick: boolean, workspace: Workspace, kept?: Notebook, title = question): Promise<Job & Notebook> {
+  const notebook = kept ?? await createNotebook(token, title, workspace)
+  // The bot's own models, whatever the workspace is set to: a cheap one for a quick answer, the best for deep research
+  const model = quick ? config.quickModel : config.deepModel
   const { createChat } = await graphql<{ createChat: { id: string } }>(
     token,
     'mutation ($input: CreateChatInput!) { createChat(input: $input) { id } }',
-    { input: { workspaceId: notebook.workspaceId, documentId: notebook.notebookId, message: brief(question, quick), model } },
+    { input: { workspaceId: notebook.workspaceId, documentId: notebook.notebookId, message: brief(question, quick, Boolean(kept) && !quick), model } },
   )
   const [asked] = await messages(token, createChat.id)
   return { chatId: createChat.id, messageId: asked.id, url: notebook.url, model, notebookId: notebook.notebookId, workspaceId: notebook.workspaceId }
@@ -177,11 +192,11 @@ function take(outcome: Outcome, event: any, onActivity: (activity: Activity) => 
 }
 
 const FAILURES: [RegExp, string][] = [
-  [/402|insufficient|credits|payment/i, 'The workspace is out of OpenRouter credits. Top them up in Sandworm (workspace settings, AI) and ask again.'],
+  [/402|insufficient|credits|payment/i, `🪫 The AI credit for research is used up. Join our Discord to get more: ${config.discordUrl}`],
   [/401|unauthori[sz]ed|invalid api key|bad key/i, 'Sandworm could not use this workspace\'s AI key. Check it in Sandworm (workspace settings, AI).'],
-  [/429|rate.?limit|overloaded|503|529/i, 'The AI model is busy right now. Try again in a few minutes, or pick another model in /settings.'],
+  [/429|rate.?limit|overloaded|503|529/i, 'The AI model is busy right now. Try again in a few minutes.'],
   [/context.?length|too many tokens|maximum context|prompt is too long/i, 'The conversation got too long for the model. Ask again as a new question.'],
-  [/not a valid model|model.*not found|no endpoints/i, 'The workspace\'s model is not available. Pick another one in /settings.'],
+  [/not a valid model|model.*not found|no endpoints/i, 'The research model is not available right now. Try again later.'],
   [/timed? ?out|deadline/i, 'Sandworm took too long to answer. What it built is in the notebook.'],
 ]
 

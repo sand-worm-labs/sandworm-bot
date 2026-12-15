@@ -2,7 +2,6 @@ import type { Bot } from '#root/bot/index.js'
 import type { Config } from '#root/config.js'
 import type { Logger } from '#root/logger.js'
 import type { Env } from '#root/server/environment.js'
-import { callbackPage } from '#root/server/callback.js'
 import { setLogger } from '#root/server/middlewares/logger.js'
 import { requestId } from '#root/server/middlewares/request-id.js'
 import { requestLogger } from '#root/server/middlewares/request-logger.js'
@@ -57,11 +56,6 @@ export function createServer(dependencies: Dependencies) {
   })
 
   server.get('/', c => c.json({ status: true }))
-
-  server.get('/callback', (c) => {
-    c.header('cache-control', 'no-store')
-    return c.html(callbackPage(c.req.query(), bot.botInfo.username!))
-  })
 
   if (config.isWebhookMode) {
     server.post(

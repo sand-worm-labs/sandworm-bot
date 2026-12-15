@@ -9,9 +9,11 @@ trending =
 new =
     .description = Today's launches on Solana
 research =
-    .description = Deep research on a question
+    .description = Deep research report, built as a notebook
 ask =
-    .description = Quick answer to a question
+    .description = Ask anything; I'll look into it here
+reset =
+    .description = Start a fresh conversation
 stop =
     .description = Stop the research that is running
 wallet =
@@ -26,10 +28,6 @@ settings =
     .description = Model, credits and live updates
 model =
     .description = Choose the workspace's AI model
-login =
-    .description = Your Sandworm account
-logout =
-    .description = Go back to your Telegram's Sandworm account
 help =
     .description = What I can do
 language =
@@ -62,7 +60,6 @@ welcome =
     🔔 <b>Alerts</b>: price drops, pulled liquidity, big holders selling
     📓 <b>Notebooks</b>: run them, schedule them, get reports here
 
-    🔐 Your Sandworm account comes with your Telegram: /login shows it.
     Send a token name, a token or wallet address, or a question to start.
 
 help-text =
@@ -79,13 +76,13 @@ help-text =
     👛 /wallet and a Solana address shows its holdings and trades
     🔔 /alerts lists what you are watching
     📓 /notebooks opens your Sandworm notebooks
-    🔐 /login shows your Sandworm account, or switches to one you already have
-    ↩️ /logout goes back to the account that comes with your Telegram
     ❓ /start brings the menu back
 
     You can also just type. A token name or address gets a safety check, a Solana wallet address gets a wallet report, and a question gets an offer to research it. Solana, Base, Ethereum and BNB are covered.
 
 ask-token = 🛡 Send a token name, like BONK, or paste its address.
+check-looking = 🛡 Looking it up…
+list-looking = 📈 Getting the list…
 
 ## Alerts
 
@@ -109,6 +106,7 @@ wallet-solana-only = Wallet reports cover Solana for now, and this is not a toke
 
 ## Notebooks
 
+notebooks-loading = 📓 Opening your notebooks…
 notebooks-legend = Newest first. ☁️ cloud notebook · 📊 live dashboard · 📬 reports come here
 notebooks-empty = This workspace has no notebooks yet.
 notebooks-pick-workspace = 🔁 Which workspace should the bot use?
@@ -123,7 +121,7 @@ notebooks-shared =
 notebooks-share-failed = ⚠️ Could not make a link just now. Try again in a minute.
 notebooks-never-ran = This notebook has not run yet. Tap ▶️ Run now.
 notebooks-reports-off = 🔕 Reports stopped
-notebooks-error = ⚠️ Sandworm did not answer. Try again in a minute.
+sandworm-error = ⚠️ Sandworm did not answer. Try again in a minute.
 schedule-now = Now: runs { $when }.
 schedule-none = Not scheduled yet.
 schedule-hint = Times are in { $zone }. Each run's results come to this chat.
@@ -136,11 +134,23 @@ timezone-unknown = I do not know that time zone. Try one like Africa/Lagos or Am
 ## Research
 
 research-ask = 🔬 Send your question.
+research-ask-deep = 🔬 What should the report answer? Sandworm builds a notebook with data and charts, in 5 to 15 minutes.
+agent-working = 💬 On it…
+agent-researching = 🔎 Looking into it… this takes up to a minute.
+agent-busy = ⏳ Still working on your last message. One moment.
+agent-failed = ⚠️ Something went wrong answering that. Try again in a moment.
+agent-out-of-credit = 🪫 You've used up your free AI credit. Join our Discord to get more.
+agent-discord = 💬 Join our Discord
+agent-deep-research = 🔬 Deep research report
+agent-reset = 🧹 Fresh start: I've forgotten our conversation.
 research-offer =
     🔬 <b>Research this?</b>
     <i>{ $question }</i>
 
-    Both use your Sandworm workspace credits.
+    ⚡ <b>Quick answer</b>: a short answer here, no new notebook.
+    { $report }
+research-offer-new = 📓 <b>New report</b>: a new notebook in Sandworm with data, charts and a write-up, in 5 to 15 minutes. Uses your workspace credits.
+research-offer-update = 🔄 <b>Update report</b>: your report on this, built { $built }, is rebuilt with today's data in the same notebook. Uses your workspace credits.
 research-starting = 🔬 Starting the research…
 research-running =
     { $icon } <b>Researching</b> · { $time }
@@ -170,33 +180,18 @@ research-stopping = 🛑 Stopping…
 research-expired = That question has expired. Send it again.
 research-cancelled = Cancelled.
 
-## Sign in
+## Account
 
-login-start =
-    🔐 <b>Connect your Sandworm account</b>
-
-    Sign in on Sandworm and allow access, then come back here. The bot never sees your password or wallet keys.
-
-    The button works for 10 minutes.
-login-local = <i>Test setup: open it on the computer the bot is running on.</i>
-login-telegram =
-    ✅ <b>Signed in to Sandworm with your Telegram</b>
-    Workspace: { $workspace }
-
-    Already have a Sandworm account? Use that one here instead.
-login-done =
-    ✅ <b>Signed in with your Sandworm account</b>
-    Default workspace: { $workspace }
-login-failed = That sign-in code has expired, was already used, or was asked for by a different Telegram account. Send /login here and try again.
-login-unfinished = 🔐 Your sign-in is not finished. Go back to the browser page, copy the message shown there and send it here.
-login-error = Sandworm did not answer. Try again in a minute.
-logout-done = ↩️ Back on the Sandworm account that comes with your Telegram. The bot no longer holds your other sign-in.
+account-unavailable = ⚠️ Could not reach your Sandworm account just now. Try again in a minute.
 
 ## Settings
 
-settings-model-note = Sandworm chat and deep research from Telegram use it. Quick answers use { $quick }.
+settings-model-note = Sandworm's own chat uses this model. Research from Telegram always uses { $deep } for deep research and { $quick } for quick answers.
 settings-live-note = A running log of each step while research runs. Failures and slow steps always get a message.
 settings-model-set = 🧠 Model changed for this workspace
+settings-models-title = 🧠 <b>Pick a model</b> · { $count } from Sandworm
+settings-models-note = Every model here can use Sandworm's tools. Pick who makes it.
+settings-models-price = Prices are per million tokens, in / out.
 
 ## Language Feature
 
@@ -206,3 +201,4 @@ language-changed = Language successfully changed!
 ## Unhandled Feature
 
 unhandled = I did not get that. /help shows what I can do.
+button-expired = This button is from an older message. Send /help to start again.

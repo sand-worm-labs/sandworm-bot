@@ -1,6 +1,6 @@
 // Reads trades out of what a transaction did to a wallet, and prices them
 import type { Movement } from '#root/wallet/solana.js'
-import { priceAt, tokenInfo } from '#root/prices.js'
+import { priceAt, tokenInfo } from '#root/market/prices.js'
 import { SOL } from '#root/wallet/solana.js'
 
 const DOLLARS = new Map([

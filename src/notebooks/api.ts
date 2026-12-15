@@ -37,22 +37,32 @@ export async function chosenWorkspace(token: string, telegramId: number) {
   return { workspace, all: list }
 }
 
-export interface Model { id: string, name: string, input: number | null, output: number | null }
+// `provider` is the id's first part (anthropic), `maker` how Sandworm names it (Anthropic)
+export interface Model { id: string, name: string, provider: string, maker: string, input: number | null, output: number | null }
 let catalog: { at: number, models: Promise<Model[]> } | undefined
 
-// Every model on OpenRouter with its price per million tokens, known for an hour
+// The models Sandworm offers, in its order, with their price per million tokens, known for an hour
 export function models(token: string) {
   if (!catalog || catalog.at < Date.now() - 3_600_000) {
     const perMillion = (price?: string) => (price ? Number(price) * 1e6 : null)
     const list = graphql<{ openRouterModels: { id: string, name: string, details: { pricing?: { prompt?: string, completion?: string } } | null }[] }>(
       token,
       'query { openRouterModels { id name details } }',
-    ).then(data => data.openRouterModels.map(model => ({
-      id: model.id,
-      name: model.name.replace(/^[^:]+:\s*/, ''),
-      input: perMillion(model.details?.pricing?.prompt),
-      output: perMillion(model.details?.pricing?.completion),
-    })))
+    ).then(data => data.openRouterModels.map((model) => {
+      // "~google/…" is OpenRouter's always-latest alias of a Google model
+      const provider = model.id.split('/')[0].replace(/^~/, '')
+      const split = model.name.indexOf(': ')
+      const maker = split > 0 ? model.name.slice(0, split) : provider
+      const name = split > 0 ? model.name.slice(split + 2) : model.name
+      return {
+        id: model.id,
+        name,
+        provider,
+        maker,
+        input: perMillion(model.details?.pricing?.prompt),
+        output: perMillion(model.details?.pricing?.completion),
+      }
+    }))
     catalog = { at: Date.now(), models: list }
     list.catch(() => (catalog = undefined))
   }

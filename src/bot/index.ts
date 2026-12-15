@@ -2,11 +2,11 @@ import type { Context, SessionData } from '#root/bot/context.js'
 import type { Config } from '#root/config.js'
 import type { Logger } from '#root/logger.js'
 import type { BotConfig, Transformer } from 'grammy'
+import { agentFeature } from '#root/bot/features/agent.js'
 import { alertsFeature } from '#root/bot/features/alerts.js'
 import { checkFeature } from '#root/bot/features/check.js'
 import { discoverFeature } from '#root/bot/features/discover.js'
 import { languageFeature } from '#root/bot/features/language.js'
-import { loginFeature } from '#root/bot/features/login.js'
 import { menuFeature } from '#root/bot/features/menu.js'
 import { notebooksFeature } from '#root/bot/features/notebooks.js'
 import { researchFeature } from '#root/bot/features/research.js'
@@ -17,8 +17,10 @@ import { welcomeFeature } from '#root/bot/features/welcome.js'
 import { errorHandler } from '#root/bot/handlers/error.js'
 import { i18n, isMultipleLocales } from '#root/bot/i18n.js'
 import { session } from '#root/bot/middlewares/session.js'
+import { telegramAccount } from '#root/bot/middlewares/telegram-account.js'
+import { keepIncoming, keepOutgoing } from '#root/bot/middlewares/transcript.js'
+import { unblock } from '#root/bot/middlewares/unblock.js'
 import { updateLogger } from '#root/bot/middlewares/update-logger.js'
-import { getUser, updateUser } from '#root/users.js'
 import { autoChatAction } from '@grammyjs/auto-chat-action'
 import { hydrate } from '@grammyjs/hydrate'
 import { hydrateReply, parseMode } from '@grammyjs/parse-mode'
@@ -68,6 +70,7 @@ export function createBot(token: string, dependencies: Dependencies, botConfig?:
   // Middlewares
   bot.api.config.use(hideToken)
   bot.api.config.use(parseMode('HTML'))
+  bot.api.config.use(keepOutgoing)
 
   if (config.isPollingMode)
     protectedBot.use(sequentialize(getSessionKey))
@@ -81,20 +84,16 @@ export function createBot(token: string, dependencies: Dependencies, botConfig?:
     storage: new MemorySessionStorage<SessionData>(),
   }))
   protectedBot.use(i18n)
-  // Writing to the bot again undoes a block, so alerts and reports start again
-  protectedBot.use(async (ctx, next) => {
-    if (ctx.from && (await getUser(ctx.from.id)).blocked)
-      await updateUser(ctx.from.id, { blocked: false })
-    return next()
-  })
+  protectedBot.use(unblock())
+  protectedBot.use(telegramAccount())
+  protectedBot.use(keepIncoming)
 
   // Handlers
-  // Before the welcome: it takes the /start that finishes a sign-in
-  protectedBot.use(loginFeature)
   protectedBot.use(welcomeFeature)
   protectedBot.use(checkFeature)
   protectedBot.use(discoverFeature)
   protectedBot.use(researchFeature)
+  protectedBot.use(agentFeature)
   protectedBot.use(alertsFeature)
   protectedBot.use(walletFeature)
   protectedBot.use(notebooksFeature)

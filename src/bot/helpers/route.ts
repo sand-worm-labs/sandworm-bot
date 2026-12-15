@@ -1,10 +1,9 @@
 // What a typed message is asking for. Decided by what it takes to answer, not by how long it is, and without an AI.
 export type Route =
   | { kind: 'token', query: string }
-  | { kind: 'account' | 'trending' | 'new' | 'alerts' | 'notebooks' | 'help' | 'research' }
+  | { kind: 'trending' | 'new' | 'alerts' | 'notebooks' | 'help' | 'research' }
 
 const PHRASES = [
-  ['account', /^(?:am i|are we) (?:signed|logged) ?in$|^(?:sign|log) ?in$|^my account$/],
   ['trending', /^(?:what(?:'s| is) )?trending(?: tokens?| now| today)?$/],
   ['new', /^(?:what(?:'s| is) new|new (?:tokens?|launches|coins?))$/],
   ['alerts', /^(?:my )?alerts$/],

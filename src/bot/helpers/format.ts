@@ -2,6 +2,11 @@
 // Names and text written by strangers go out as HTML
 export const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
+// What a message says once its HTML is read: for keeping it in the conversation the chat agent reads
+export function plain(html: string) {
+  return html.replace(/<[^>]+>/g, '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+}
+
 export function toHtml(markdown: string) {
   return escape(markdown.length > 3000 ? `${markdown.slice(0, 3000)}…` : markdown)
     .replace(/^#{1,6} (.*)$/gm, (_match, title: string) => `<b>${title.replaceAll('**', '')}</b>`)
