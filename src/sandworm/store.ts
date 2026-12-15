@@ -27,6 +27,8 @@ export interface Run extends Thread {
   stopped?: boolean
   // The progress message is a photo, so its caption is what changes
   pictured?: boolean
+  // How many times the bot has asked Sandworm to carry on after it stopped at its own limit
+  rounds?: number
 }
 
 interface Client { id: string, redirectUri: string }

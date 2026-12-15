@@ -12,9 +12,9 @@ import { sendWithPicture } from '#root/bot/photo.js'
 import { tryImage } from '#root/images/render.js'
 import { findingPicture, RESEARCH_STEPS, workingPicture } from '#root/images/research.js'
 import { logger } from '#root/logger.js'
-import { shareLink } from '#root/notebooks/api.js'
+import { results, shareLink } from '#root/notebooks/api.js'
 import { accessToken } from '#root/sandworm/auth.js'
-import { askMore, follow, highlights, startResearch, stopResearch } from '#root/sandworm/research.js'
+import { askMore, CARRY_ON, continuedElsewhere, cutShort, follow, highlights, MAX_QUESTION, startResearch, stopResearch } from '#root/sandworm/research.js'
 import { deleteRun, getRun, getThread, runningIds, setRun, setThread } from '#root/sandworm/store.js'
 import { getUser } from '#root/users.js'
 import { Composer, InlineKeyboard, InputFile } from 'grammy'
@@ -23,6 +23,8 @@ function t(key: string, values?: Record<string, string>) {
   return i18n.t('en', key, values)
 }
 const stopButton = () => new InlineKeyboard().text('🛑 Stop', 'stop')
+// How many times Sandworm is asked to carry on after stopping at its limit
+const MAX_ROUNDS = { quick: 1, deep: 4 }
 // While it runs: the notebook being built, and Stop
 const runningKeyboard = (url: string) => new InlineKeyboard().url('👀 Watch it live', url).text('🛑 Stop', 'stop')
 // Questions waiting for a button press
@@ -64,7 +66,12 @@ function updateStatus(api: Api, run: Run, text: string, keyboard?: InlineKeyboar
 // The finding as a picture, and a link anyone can read
 async function report(telegramId: number, run: Run, found: ReturnType<typeof highlights>) {
   const token = await accessToken(telegramId)
-  const link = token && run.notebookId && run.workspaceId ? await shareLink(token, run.notebookId, run.workspaceId).catch(() => null) : null
+  const ready = token && run.notebookId && run.workspaceId
+  // Shared on its own only when every cell ran cleanly: a failed or unrun cell would go out broken
+  const clean = ready && await results(token, run.workspaceId!, run.notebookId!)
+    .then(report => report.cells.length > 0 && report.cells.every(cell => cell.state === 'success'))
+    .catch(() => false)
+  const link = clean ? await shareLink(token, run.notebookId!, run.workspaceId!).catch(() => null) : null
   const picture = await tryImage(() => findingPicture({ ...found, question: run.question, done: `Done in ${duration(run.startedAt)}` }))
   return { link, picture }
 }
@@ -85,7 +92,7 @@ async function deliver(api: Api, telegramId: number, run: Run, outcome: Outcome)
     setThread(run.telegramChat, run.statusMessage, thread)
     return
   }
-  const finished = !run.quick && !stopped && !outcome.failed && Boolean(found.text)
+  const finished = !run.quick && !stopped && !outcome.failed && !cutShort(outcome) && Boolean(found.text)
   const { link, picture } = finished ? await report(telegramId, run, found) : { link: null, picture: null }
   const keyboard = new InlineKeyboard()
   if (link)
@@ -115,7 +122,24 @@ async function watch(api: Api, telegramId: number) {
     ]).then(() => {}, error => logger.debug(error))
   }, 4000)
   try {
-    const outcome = await follow(telegramId, run, next => (step = next), closing.signal)
+    let outcome = await follow(telegramId, run, next => (step = next), closing.signal)
+    // Sandworm caps each request; a report usually needs a few. The bot asks it to carry on, as a person would.
+    for (let current = getRun(telegramId) ?? run; cutShort(outcome) && (current.rounds ?? 0) < MAX_ROUNDS[current.quick ? 'quick' : 'deep'] && !current.stopped;) {
+      const token = await accessToken(telegramId)
+      if (!token)
+        break
+      const job = await askMore(token, current, CARRY_ON)
+      current = { ...current, messageId: job.messageId, rounds: (current.rounds ?? 0) + 1 }
+      setRun(telegramId, current)
+      step = 'Carrying on with the report'
+      outcome = await follow(telegramId, current, next => (step = next), closing.signal)
+      current = getRun(telegramId) ?? current
+    }
+    // An empty answer usually means a message typed in Sandworm took the run over
+    const latest = getRun(telegramId) ?? run
+    const token = !outcome.answer && !outcome.stopped ? await accessToken(telegramId) : null
+    if (token && await continuedElsewhere(token, latest).catch(() => false))
+      outcome = { ...outcome, failed: t('research-taken-over') }
     clearInterval(timer)
     await shown
     // Stop is saved by another update, so read it again
@@ -138,6 +162,8 @@ async function begin(ctx: Context, question: string, quick: boolean, start: (tok
   const chat = ctx.chat!.id
   if (getRun(telegramId))
     return ctx.reply(t('research-busy'), { reply_markup: stopButton() })
+  if (question.length > MAX_QUESTION)
+    return ctx.reply(t('research-too-long', { limit: String(MAX_QUESTION) }))
   const token = await accessToken(telegramId)
   // The card stays, so it can be pressed again after signing in
   if (!token)

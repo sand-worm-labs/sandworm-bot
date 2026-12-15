@@ -17,22 +17,37 @@ export interface Outcome {
 }
 
 const DEPTH = {
-  quick: 'Give a quick answer: at most 2 cells, and reply in under 120 words.',
-  deep: 'Research it properly, then reply in under 250 words. End the reply with a line "HEADLINE: <the main finding, in under 12 words>" and up to three lines "NUMBER: <a figure your cells produced, like $4.2M or 38%> | <what it measures, in at most 4 words>".',
+  quick: 'Give a quick answer: at most 2 cells, and reply in under 120 words, no tables.',
+  // The notebook is the report people open from Telegram; only the chat reply is kept short
+  deep: 'Build the notebook as a report in the style of Sandworm\'s published reports, for a reader who is not an analyst: the question as the title with its short answer, kpi_row of 3 or 4 headline numbers, "The short version" bullets, then a section per question with numbers in bold, a chart and a "What to look for" line, then what it means and how to read the numbers. Hide the fetch cells in the published report. Use the best data for each question: chain SQL for on-chain activity, CoinGecko or GeckoTerminal for prices and pools; if a SQL source fails (out of credits, quota, outage), rebuild that cell from public APIs. Then reply in chat in under 250 words, no tables, ending with a line "HEADLINE: <the main finding, in under 12 words>" and up to three lines "NUMBER: <a figure your cells produced, like $4.2M or 38%> | <what it measures, in at most 4 words>".',
+}
+
+// CoinGecko has no wallet data, and Sandworm's wallet tools cover EVM chains: a Solana wallet is read from the chain itself
+const SOLANA_WALLET = 'For the Solana wallet, read the chain itself in a python cell, no API key needed: POST JSON-RPC to https://api.mainnet-beta.solana.com (getTokenAccountsByOwner for holdings, getSignaturesForAddress then getTransaction for its swaps, a few calls at a time), and price tokens with https://lite-api.jup.ag/price/v3?ids=<mints>. Do not use Nansen unless the workspace already has NANSEN_API_KEY.'
+
+const SOLANA_ADDRESS = /\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/
+
+// "yesterday" in the question means the day before this, in UTC
+function today() {
+  const now = new Date()
+  const yesterday = new Date(now.getTime() - 86_400_000)
+  return `Today is ${now.toISOString().slice(0, 10)} (UTC), so yesterday was ${yesterday.toISOString().slice(0, 10)}.`
 }
 
 function brief(question: string, quick: boolean) {
+  const wallet = SOLANA_ADDRESS.test(question) ? ` ${SOLANA_WALLET}` : ''
   return `${question}
 
-(Sent from Telegram. Start with CoinGecko and GeckoTerminal data, and use other sources only where those cannot answer. ${DEPTH[quick ? 'quick' : 'deep']} Lead with the main finding. No tables.)`
+(Sent from Telegram. ${today()}${wallet} ${DEPTH[quick ? 'quick' : 'deep']} Lead with the main finding.)`
 }
+
+// Sandworm takes at most 2000 characters a message, and the brief rides along with the question
+export const MAX_QUESTION = 2000 - brief('', false).length - SOLANA_WALLET.length - 1
 
 export async function startResearch(token: string, question: string, quick: boolean): Promise<Job> {
   const notebook = await callTool<{ notebookId: string, workspaceId: string, url: string }>(token, 'create_notebook', { title: question.slice(0, 80) })
-  const { getUserWorkspaces } = await graphql<{ getUserWorkspaces: { id: string, assistantModel: string | null }[] }>(token, 'query { getUserWorkspaces { id assistantModel } }')
-  // A deep answer uses the model the workspace chose for itself
-  const chosen = getUserWorkspaces.find(workspace => workspace.id === notebook.workspaceId)?.assistantModel
-  const model = quick ? config.quickModel : chosen || config.deepModel
+  // A report needs a strong model; a workspace's everyday pick is often a light one
+  const model = quick ? config.quickModel : config.deepModel
   const { createChat } = await graphql<{ createChat: { id: string } }>(
     token,
     'mutation ($input: CreateChatInput!) { createChat(input: $input) { id } }',
@@ -74,6 +89,15 @@ export async function askMore(token: string, thread: Thread, question: string): 
   return { ...thread, messageId: sendMessage.id }
 }
 
+// What Sandworm says when it stops at its own step or token limit with work left
+const CUT_SHORT = /ask me to continue|ran out of steps|say "continue"|stopped before i could finish/i
+
+export function cutShort(outcome: Outcome) {
+  return !outcome.stopped && !outcome.failed && CUT_SHORT.test(outcome.answer)
+}
+
+export const CARRY_ON = 'Continue from where you stopped. Do not redo cells that already ran: build what is left of the report and its write-up, then reply.'
+
 export async function stopResearch(token: string, chatId: string) {
   const response = await post(token, `chat/${chatId}/abort`)
   if (!response.ok)
@@ -81,12 +105,19 @@ export async function stopResearch(token: string, chatId: string) {
 }
 
 async function messages(token: string, chatId: string) {
-  const { chatMessages } = await graphql<{ chatMessages: { id: string, content: string | null }[] }>(
+  const { chatMessages } = await graphql<{ chatMessages: { id: string, content: string | null, role: string }[] }>(
     token,
-    'query ($chatId: String!) { chatMessages(chatId: $chatId) { id content } }',
+    'query ($chatId: String!) { chatMessages(chatId: $chatId) { id content role } }',
     { chatId },
   )
   return chatMessages
+}
+
+// Someone wrote in the same chat in Sandworm, which stops the bot's run there and carries on with theirs
+export async function continuedElsewhere(token: string, run: Run) {
+  const all = await messages(token, run.chatId)
+  const asked = all.findIndex(message => message.id === run.messageId)
+  return asked >= 0 && all.slice(asked + 1).some(message => message.role === 'user')
 }
 
 async function* events(body: ReadableStream<Uint8Array>) {
@@ -137,7 +168,8 @@ function take(outcome: Outcome, event: any, onStep: (step: string) => void) {
 export async function follow(telegramId: number, run: Run, onStep: (step: string) => void, signal: AbortSignal): Promise<Outcome> {
   const outcome: Outcome = { answer: '' }
   let seen = 0
-  while (Date.now() - run.startedAt < 15 * 60_000) {
+  const began = Date.now()
+  while (Date.now() - began < 15 * 60_000) {
     const token = await accessToken(telegramId)
     if (!token)
       return { ...outcome, failed: 'You signed out, so the bot stopped listening.' }

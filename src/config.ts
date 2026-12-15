@@ -12,7 +12,7 @@ const baseConfigSchema = v.object({
   sandwormMcpUrl: v.optional(v.pipe(v.string(), v.url()), 'https://mcp.sandwormlab.xyz/mcp'),
   // Where the browser returns after sign-in: this bot. In webhook mode, set it to the bot's public https address.
   signInUrl: v.optional(v.pipe(v.string(), v.url()), 'http://127.0.0.1:8787'),
-  // OpenRouter model names. A deep answer prefers the workspace's own choice.
+  // OpenRouter model names: a light one for quick answers, a strong one for reports
   quickModel: v.optional(v.string(), 'anthropic/claude-haiku-5.5'),
   deepModel: v.optional(v.string(), 'anthropic/claude-sonnet-5.5'),
   // Solana's public address works but is rate limited; a provider's address (Helius, Triton, QuickNode) is faster
