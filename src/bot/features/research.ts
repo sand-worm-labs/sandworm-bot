@@ -3,7 +3,7 @@ import { isAgentOn } from '#root/agent/keys.js'
 import { liveUpdatesData, researchButtonData, researchOfferData, stopData } from '#root/bot/callback-data/research.js'
 import { askAgent, askOrOffer } from '#root/bot/handlers/agent.js'
 import { check, withMarketData } from '#root/bot/handlers/check.js'
-import { askForDeepQuestion, askForQuestion, askInThread, offerResearch, research, stop } from '#root/bot/handlers/research.js'
+import { askForDeepQuestion, askForQuestion, offerResearch, research, stop } from '#root/bot/handlers/research.js'
 import { logHandle } from '#root/bot/helpers/logging.js'
 import { offeredQuestion } from '#root/bot/keyboards/research.js'
 import { getThread } from '#root/sandworm/store.js'
@@ -62,12 +62,12 @@ feature.callbackQuery(researchButtonData.filter(), logHandle('research-button'),
   return offerResearch(ctx, question)
 })
 
-// A reply to an answer asks more in the same Sandworm chat
+// Ask whether a follow-up should be a chat answer or a report before starting more work.
 feature.on('message:text', async (ctx, next) => {
   const thread = await getThread(ctx.chat.id, ctx.msg.reply_to_message?.message_id)
   if (!thread || ctx.msg.text.startsWith('/'))
     return next()
-  return askInThread(ctx, thread, ctx.msg.text)
+  return offerResearch(ctx, ctx.msg.text)
 })
 
 export { composer as researchFeature }

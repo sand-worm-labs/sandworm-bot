@@ -16,8 +16,8 @@ export function offeredQuestion(id: string) {
   return offered.get(id)
 }
 
-// A button on any message (an alert, a wallet, an answer) for research on this question. A quick one starts at once;
-// a report opens the research card first, where the person confirms it.
+// A button on any message (an alert, a wallet, an answer) for research on this question.
+// It opens a choice first, so the person can chat or confirm a report before work starts.
 export function researchButton(question: string, quick: boolean) {
   return researchButtonData.pack({ depth: quick ? 'quick' : 'deep', question: rememberQuestion(question) })
 }

@@ -78,7 +78,7 @@ export function actionTools(turn: Turn, telegramId: number, extras: Extras) {
 
     offer_deep_research: tool(turn, {
       id: 'offer_deep_research',
-      description: 'Offer a deeper research answer as a button. Pressing it runs the research team and returns the findings in this chat. Offer it when the question needs more than you can find here (history over many days, on-chain flows, comparisons with numbers, a backtest). Write the research question clearly and say in one line what more it will answer.',
+      description: 'Offer a detailed report as an optional next step. This only adds a button; it does not create a notebook or start research. Pressing it asks whether they want a chat answer or a new report, and only choosing the report starts notebook research. Use this when more evidence, charts, or a lasting write-up would help. Write the focused research question clearly.',
       input: z.object({ question: z.string().min(5).max(300) }),
       run: async ({ question }) => {
         extras.deepResearch = question

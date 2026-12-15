@@ -174,11 +174,12 @@ agent-discord = 💬 Join our Discord
 agent-deep-research = 📓 Create a report?
 agent-reset = 🧹 Fresh start: I've forgotten our conversation.
 research-offer =
-    🔬 <b>Research this?</b>
+    🔬 <b>How should I follow up?</b>
     <i>{ $question }</i>
 
-    ⚡ <b>Quick answer</b>: a short answer here, no new notebook.
+    { $chatOption }
     { $report }
+research-offer-chat = 💬 <b>Just chat</b>: answer here, with no new notebook.
 research-offer-new = 📓 <b>New report</b>: a new notebook in Sandworm with data, charts and a write-up, in 5 to 15 minutes. Uses your workspace credits.
 research-offer-update = 🔄 <b>Update report</b>: your report on this, built { $built }, is rebuilt with today's data in the same notebook. Uses your workspace credits.
 research-starting = 🔬 Starting the research…

@@ -1,7 +1,7 @@
 import type { Context } from '#root/bot/context.js'
 import type { Workspace } from '#root/notebooks/api.js'
 import type { Job } from '#root/sandworm/research.js'
-import type { Run, Thread } from '#root/sandworm/store.js'
+import type { Run } from '#root/sandworm/store.js'
 import { isAgentOn } from '#root/agent/keys.js'
 import { researchOfferData } from '#root/bot/callback-data/research.js'
 import { accountUnavailable } from '#root/bot/handlers/account.js'
@@ -14,7 +14,7 @@ import { RESEARCH_STEPS, workingPicture } from '#root/images/research.js'
 import { chosenWorkspace } from '#root/notebooks/api.js'
 import { accessToken } from '#root/sandworm/auth.js'
 import { reportFor, startByRule } from '#root/sandworm/notebook-rule.js'
-import { askMore, MAX_QUESTION, stopResearch } from '#root/sandworm/research.js'
+import { MAX_QUESTION, stopResearch } from '#root/sandworm/research.js'
 import { getRun, setRun } from '#root/sandworm/store.js'
 import { getUser, timeZoneOf } from '#root/users.js'
 import { InlineKeyboard, InputFile } from 'grammy'
@@ -27,16 +27,15 @@ export async function offerResearch(ctx: Context, question: string) {
   const kept = await reportFor(ctx.from!.id, question)
   const report = kept ? t('research-offer-update', { built: ago(kept.updatedAt / 1000) }) : t('research-offer-new')
   const keyboard = new InlineKeyboard()
-  // Without the chat agent, a "quick answer" would still start Sandworm in a notebook.
-  // Keep notebook creation behind the user's explicit choice to make or update a report.
+  const chatOption = isAgentOn() ? t('research-offer-chat') : ''
   if (isAgentOn())
-    keyboard.text('⚡ Quick answer', choice('quick'))
+    keyboard.text('💬 Just chat', choice('quick'))
   keyboard.text(kept ? '🔄 Update report' : '📓 New report', choice('deep')).row()
   // Three or four words may still be a token's name
   if (!question.includes('?') && question.split(' ').length <= 4)
     keyboard.text('🛡 It is a token name', choice('token')).row()
   keyboard.text('Cancel', choice('cancel'))
-  return ctx.reply(t('research-offer', { question: escape(question), report }), { reply_markup: keyboard })
+  return ctx.reply(t('research-offer', { question: escape(question), report, chatOption }), { reply_markup: keyboard })
 }
 
 export function askForQuestion(ctx: Context) {
@@ -94,14 +93,6 @@ async function begin(ctx: Context, question: string, quick: boolean, start: (tok
 // A report the person confirmed on the research card
 export function research(ctx: Context, question: string, card?: number) {
   return begin(ctx, question, false, (token, workspace) => startByRule(token, ctx.from!.id, question, workspace), card)
-}
-
-// Quick answers ran on this model before threads kept whether they were quick
-const OLD_QUICK_MODEL = 'anthropic/claude-haiku-5.5'
-
-// A reply to an earlier answer, asked in the same Sandworm chat
-export function askInThread(ctx: Context, thread: Thread, question: string) {
-  return begin(ctx, question, thread.quick ?? thread.model === OLD_QUICK_MODEL, token => askMore(token, thread, question))
 }
 
 export async function stop(ctx: Context) {
