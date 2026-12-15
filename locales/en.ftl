@@ -28,6 +28,10 @@ settings =
     .description = Model, credits and live updates
 model =
     .description = Choose the workspace's AI model
+login =
+    .description = Sign in with your Sandworm website account
+logout =
+    .description = Switch back to your Telegram account
 help =
     .description = What I can do
 language =
@@ -44,6 +48,7 @@ profile-description =
     🔔 Hear when a token drops, liquidity is pulled or big holders sell
     📓 Run your Sandworm notebooks and get their reports here
     🔬 Ask a question and get research back
+    🔐 /login connects your existing Sandworm website account
 
     Live data from CoinGecko.
 
@@ -73,6 +78,7 @@ help-text =
     🔬 /research and a question does a deep one
     🛑 /stop ends the research that is running
     ⚙️ /settings changes the AI model and live updates
+    🔐 /login connects your existing Sandworm website account; /logout switches back to Telegram
     👛 /wallet and a Solana address shows its holdings and trades
     🔔 /alerts lists what you are watching
     📓 /notebooks opens your Sandworm notebooks
@@ -135,6 +141,29 @@ timezone-unknown = I do not know that time zone. Try one like Africa/Lagos or Am
 
 research-ask = 🔬 Send your question.
 research-ask-deep = 🔬 What should the report answer? Sandworm builds a notebook with data and charts, in 5 to 15 minutes.
+
+## Sign in
+
+login-start =
+    🔐 <b>Connect your Sandworm account</b>
+
+    Sign in on Sandworm and allow access, then come back here. The bot never sees your password or wallet keys.
+
+    The button works for 10 minutes.
+login-local = <i>Test setup: open it on the computer the bot is running on.</i>
+login-telegram =
+    ✅ <b>Signed in to Sandworm with your Telegram</b>
+    Workspace: { $workspace }
+
+    Already have a Sandworm account? Use that one here instead.
+login-done =
+    ✅ <b>Signed in with your Sandworm account</b>
+    Default workspace: { $workspace }
+login-failed = That sign-in code has expired, was already used, or was asked for by a different Telegram account. Send /login here and try again.
+login-unfinished = 🔐 Your sign-in is not finished. Go back to the browser page, copy the message shown there and send it here.
+login-error = Sandworm did not answer. Try again in a minute.
+logout-done = ↩️ Back on the Sandworm account that comes with your Telegram. The bot no longer holds your other sign-in.
+
 agent-working = 💬 On it…
 agent-researching = 🔎 Looking into it… this takes up to a minute.
 agent-busy = ⏳ Still working on your last message. One moment.

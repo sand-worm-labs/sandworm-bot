@@ -12,7 +12,7 @@ Sandworm on Telegram: check a token, read a wallet, get alerts, run your noteboo
 - **Long work**: the chat agent hands deeper research to its researcher, checker and writer, then replies in Telegram. Notebook runs can still be started from `/notebooks`; each new run's results are sent to the chat.
 - **Notebooks** (`/notebooks`): your Sandworm notebooks. Run one, read its latest results, schedule it (`/timezone` sets your zone), and get each new run's results in the chat.
 
-Everyone gets a Sandworm account through their Telegram account the first time they write: the bot signs them in the way Telegram's login widget does, with its own token, so Sandworm's API must have the same token as `TELEGRAM_BOT_TOKEN`. There is no other sign-in: no /login or /logout. The chat agent uses each person's OpenRouter key; set `OPENROUTER_MANAGEMENT_KEY` to create one with a $0.50 limit for each person.
+Everyone can use the Sandworm account linked to their Telegram the first time they write. To connect an existing Sandworm website account instead, send `/login`, sign in in the browser, then send the one-time code back to the bot. `/logout` switches back to the Telegram-linked account. The bot never sees the website password; it uses OAuth with PKCE. The API must have the same Telegram bot token as `TELEGRAM_BOT_TOKEN`. The chat agent uses each person's OpenRouter key; set `OPENROUTER_MANAGEMENT_KEY` to create one with a $0.50 limit for each person.
 
 ## CoinGecko
 
@@ -64,7 +64,7 @@ npm run dev
 
 ## Hosting
 
-It runs on the Stocks server as its own container, beside the Stocks stack: see [`deploy/docker-compose.yml`](deploy/docker-compose.yml). Nothing of it is public; the bot polls Telegram. Postgres runs beside it in the same compose file, on a network of its own, with its data in the `postgres` volume; set `POSTGRES_PASSWORD` in `/opt/sandworm-bot/.env` (`openssl rand -hex 24`). To update it, copy the source to `/opt/sandworm-bot/app` and run `docker compose up -d --build` in `/opt/sandworm-bot`.
+It runs on the Stocks server as its own container beside the Stocks stack; only the OAuth return page at `https://stocks.sandwormlab.xyz/telegram/callback` is public. The bot polls Telegram, and Postgres runs on a private network. See [`deploy/docker-compose.yml`](deploy/docker-compose.yml). Set `POSTGRES_PASSWORD` in `/opt/sandworm-bot/.env` (`openssl rand -hex 24`). To update it, copy the source to `/opt/sandworm-bot/app` and run `docker compose up -d --build` in `/opt/sandworm-bot`.
 
 Only one copy of the bot may run at a time: Telegram hands each message to one poller, so stop the server copy before running `npm run dev` with the same token.
 

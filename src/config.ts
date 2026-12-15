@@ -14,6 +14,8 @@ const baseConfigSchema = v.object({
   botAllowedUpdates: v.optional(v.pipe(v.string(), v.transform(JSON.parse), v.array(v.picklist(API_CONSTANTS.ALL_UPDATE_TYPES))), '[]'),
   sandwormUrl: v.optional(v.pipe(v.string(), v.url()), 'https://app.sandwormlab.xyz'),
   sandwormMcpUrl: v.optional(v.pipe(v.string(), v.url()), 'https://mcp.sandwormlab.xyz/mcp'),
+  // Public address the browser returns to after OAuth, optionally under the bot's reverse-proxy path.
+  signInUrl: v.optional(v.pipe(v.string(), v.url()), 'http://127.0.0.1:8787'),
   // Where the bot's own small web server listens. In a container, set SERVER_HOST=0.0.0.0.
   serverHost: v.optional(v.string(), '127.0.0.1'),
   serverPort: v.optional(v.pipe(v.string(), v.transform(Number), v.number()), '8787'),

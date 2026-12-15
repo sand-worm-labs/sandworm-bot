@@ -7,6 +7,7 @@ import { alertsFeature } from '#root/bot/features/alerts.js'
 import { checkFeature } from '#root/bot/features/check.js'
 import { discoverFeature } from '#root/bot/features/discover.js'
 import { languageFeature } from '#root/bot/features/language.js'
+import { loginFeature } from '#root/bot/features/login.js'
 import { menuFeature } from '#root/bot/features/menu.js'
 import { notebooksFeature } from '#root/bot/features/notebooks.js'
 import { researchFeature } from '#root/bot/features/research.js'
@@ -89,6 +90,8 @@ export function createBot(token: string, dependencies: Dependencies, botConfig?:
   protectedBot.use(keepIncoming)
 
   // Handlers
+  // The OAuth callback finishes through /start before the welcome menu sees it.
+  protectedBot.use(loginFeature)
   protectedBot.use(welcomeFeature)
   protectedBot.use(checkFeature)
   protectedBot.use(discoverFeature)

@@ -1,6 +1,6 @@
 // Sandworm sign-ins and research state, in the bot's database
 import type { SignedInVia } from '#root/db/entities.js'
-import { Account as AccountRow, RunRow, ThreadRow } from '#root/db/entities.js'
+import { Account as AccountRow, RunRow, Setting, ThreadRow } from '#root/db/entities.js'
 import { db } from '#root/db/index.js'
 import { LessThan } from 'typeorm'
 
@@ -38,9 +38,21 @@ export interface Run extends Thread {
   logMessage?: number
 }
 
+interface Client { id: string, redirectUri: string }
+
+const CLIENT_KEY = 'oauth_client'
 const THREAD_DAYS = 30
 
 const messageKey = (telegramChat: number, messageId: number | undefined) => `${telegramChat}:${messageId}`
+
+export async function getClient() {
+  const row = await db.getRepository(Setting).findOneBy({ key: CLIENT_KEY })
+  return row?.value as Client | undefined
+}
+
+export async function setClient(client: Client) {
+  await db.getRepository(Setting).upsert({ key: CLIENT_KEY, value: client }, ['key'])
+}
 
 export async function getAccount(telegramId: number): Promise<Account | undefined> {
   const row = await db.getRepository(AccountRow).findOneBy({ telegramId })
@@ -49,6 +61,10 @@ export async function getAccount(telegramId: number): Promise<Account | undefine
 
 export async function setAccount(telegramId: number, account: Account) {
   await db.getRepository(AccountRow).upsert({ telegramId, ...account }, ['telegramId'])
+}
+
+export async function deleteAccount(telegramId: number) {
+  await db.getRepository(AccountRow).delete({ telegramId })
 }
 
 export async function getRun(telegramId: number) {

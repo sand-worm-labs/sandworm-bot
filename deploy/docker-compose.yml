@@ -1,5 +1,5 @@
-# The bot on the Stocks server. It polls Telegram and signs everyone in with their Telegram account,
-# so nothing of it is public.
+# The bot on the Stocks server. It polls Telegram; only the OAuth return page is public at
+# https://stocks.sandwormlab.xyz/telegram/callback.
 #
 #   /opt/sandworm-bot/app   the bot's source
 #   /opt/sandworm-bot/.env  BOT_TOKEN, COINGECKO_API_KEY, POSTGRES_PASSWORD (chmod 600)
@@ -19,6 +19,7 @@ services:
       BOT_MODE: polling
       SERVER_HOST: 0.0.0.0
       SERVER_PORT: '8787'
+      SIGN_IN_URL: https://stocks.sandwormlab.xyz/telegram/
     volumes:
       - ./data:/app/data
     mem_limit: 512m
@@ -30,7 +31,18 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-    networks: [private]
+    networks: [stocks_default, private]
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: stocks_default
+      traefik.http.routers.sandworm-bot.rule: Host(`stocks.sandwormlab.xyz`) && Path(`/telegram/callback`)
+      traefik.http.routers.sandworm-bot.entrypoints: https
+      traefik.http.routers.sandworm-bot.priority: '100'
+      traefik.http.routers.sandworm-bot.tls: 'true'
+      traefik.http.routers.sandworm-bot.tls.certresolver: letsencrypt
+      traefik.http.routers.sandworm-bot.middlewares: sandworm-bot-path
+      traefik.http.middlewares.sandworm-bot-path.stripprefix.prefixes: /telegram
+      traefik.http.services.sandworm-bot.loadbalancer.server.port: '8787'
 
   db:
     image: postgres:17-alpine
@@ -53,4 +65,6 @@ volumes:
   postgres:
 
 networks:
+  stocks_default:
+    external: true
   private: {}
