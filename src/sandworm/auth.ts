@@ -37,10 +37,32 @@ async function post<T>(path: string, body: object): Promise<T> {
   return response.json() as Promise<T>
 }
 
+// The bot's settings survive longer than the API's Redis cache can. Verify a saved id before using it, so a Redis reset
+// cannot leave /login sending the browser to an authorization request for a client the API has forgotten.
+async function clientExists(id: string) {
+  const url = new URL('/api/oauth/authorize/context', config.sandwormUrl)
+  url.search = new URLSearchParams({
+    response_type: 'code',
+    client_id: id,
+    redirect_uri: redirectUri,
+    code_challenge: createHash('sha256').update('telegram-oauth-client-check').digest('base64url'),
+    code_challenge_method: 'S256',
+    resource: config.sandwormMcpUrl,
+  }).toString()
+  const response = await fetch(url, { signal: AbortSignal.timeout(20_000) })
+  if (response.ok)
+    return true
+
+  const problem = await response.json().catch(() => undefined) as { error_description?: string } | undefined
+  if (response.status === 400 && problem?.error_description?.includes('Unknown client_id'))
+    return false
+  throw new Error(`Sandworm ${response.status} while checking the saved OAuth client: ${problem?.error_description ?? 'request failed'}`)
+}
+
 // The bot registers itself the first time, and again if its address changes
 async function clientId() {
   const known = await getClient()
-  if (known?.redirectUri === redirectUri)
+  if (known?.redirectUri === redirectUri && await clientExists(known.id))
     return known.id
   const client = await post<{ client_id: string }>('register', { client_name: 'Sandworm Telegram Bot', redirect_uris: [redirectUri] })
   await setClient({ id: client.client_id, redirectUri })
