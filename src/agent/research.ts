@@ -3,6 +3,7 @@
 // that; then hands every finding to a writer. No notebook is made; deep research (a Sandworm notebook) is separate.
 import type { TokenBudget } from '#root/agent/budget.js'
 import type { Turn } from '#root/agent/tools/tool.js'
+import { raceAbort } from '#root/agent/abort.js'
 import { coingeckoMcpTools } from '#root/agent/coingecko-mcp.js'
 import {
   CHECKER_DESCRIPTION,
@@ -19,7 +20,7 @@ import { config } from '#root/config.js'
 import { Agent } from '@mastra/core/agent'
 
 // Who the research is for: their key pays for it, their time zone dates it, and they are told when it starts
-export interface Asker { telegramId: number, apiKey: string, timeZone: string, onResearch?: () => void }
+export interface Asker { telegramId: number, apiKey: string, timeZone: string, onResearch?: () => void, signal?: AbortSignal }
 
 interface Role { id: string, model: string, description: string, instructions: string }
 
@@ -34,14 +35,15 @@ function subAgent(asker: Asker, budget: TokenBudget, role: Role, tools = {}) {
     instructions,
     model: modelFor(model, asker.apiKey),
     tools,
-    defaultOptions: { ...budget.limits, providerOptions },
+    defaultOptions: { ...budget.limits, providerOptions, ...(asker.signal ? { abortSignal: asker.signal } : {}) },
   })
 }
 
 /// The researcher, checker and writer the chat agent hands research to. The cheap chat model is enough to say what is missing.
 export async function researchTeam(turn: Turn, asker: Asker, budget: TokenBudget) {
+  asker.signal?.throwIfAborted()
   const { timeZone } = asker
-  const coingecko = await coingeckoMcpTools()
+  const coingecko = await raceAbort(coingeckoMcpTools(), asker.signal)
   const hasCoingecko = Object.keys(coingecko).length > 0
   const tools = { ...marketTools(turn), ...(canSearch() ? webTools(turn) : {}), ...coingecko }
   const researcher: Role = {

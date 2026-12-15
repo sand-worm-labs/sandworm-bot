@@ -1,5 +1,5 @@
-// One message's tokens, counted across the chat agent and every sub-agent it hands research to. It is the only limit on a
-// message: no step count and no clock. Once it is spent no tool may be called, so each agent answers from what it has.
+// One message's tokens, counted across the chat agent and every sub-agent it hands research to. Once spent, no tool may be
+// called, so each agent answers from what it has. A separate deadline aborts a stalled request.
 import { BUDGET_HARD_STOP } from '#root/agent/constants/limits.js'
 
 interface Step { usage?: { totalTokens?: number } }

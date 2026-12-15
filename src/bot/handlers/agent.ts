@@ -8,6 +8,7 @@ import { answer } from '#root/agent/agent.js'
 import { isOutOfCredit } from '#root/agent/credit.js'
 import { isAgentOn } from '#root/agent/keys.js'
 import { forgetConversation } from '#root/agent/memory.js'
+import { AGENT_TIMEOUT_MS } from '#root/agent/constants/limits.js'
 import { agentReplyData } from '#root/bot/callback-data/agent.js'
 import { watchTokenData } from '#root/bot/callback-data/alerts.js'
 import { checkTokenData } from '#root/bot/callback-data/check.js'
@@ -61,6 +62,7 @@ async function send(api: Api, chat: number, answered: Answer) {
 
 // An instant note says it is on it, turns into the research line if research starts, and goes when the answer is in
 async function work(api: Api, telegramId: number, chat: number, said: Said) {
+  const signal = AbortSignal.timeout(AGENT_TIMEOUT_MS)
   const typing = setInterval(() => api.sendChatAction(chat, 'typing').catch(() => {}), TYPING_EVERY_MS)
   const note = api.sendMessage(chat, t('agent-working')).then(sent => sent.message_id, () => undefined)
   const onResearch = () => {
@@ -70,7 +72,7 @@ async function work(api: Api, telegramId: number, chat: number, said: Said) {
     })
   }
   try {
-    await send(api, chat, await answer(telegramId, said, onResearch))
+    await send(api, chat, await answer(telegramId, said, onResearch, signal))
   }
   catch (error) {
     if (isOutOfCredit(error)) {
@@ -78,8 +80,12 @@ async function work(api: Api, telegramId: number, chat: number, said: Said) {
       await api.sendMessage(chat, t('agent-out-of-credit'), { reply_markup: discord })
       return
     }
-    logger.error(error)
-    await api.sendMessage(chat, t('agent-failed'))
+    if (signal.aborted)
+      await api.sendMessage(chat, t('agent-timeout'))
+    else {
+      logger.error({ error, telegramId }, 'Agent answer failed')
+      await api.sendMessage(chat, t('agent-failed'))
+    }
   }
   finally {
     clearInterval(typing)

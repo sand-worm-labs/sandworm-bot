@@ -1,8 +1,11 @@
-// How much one message may cost. Its tokens are the only limit (AGENT_MAX_TOKENS): there is no step count and no clock.
+// How many tokens one message may use across the chat agent and its research sub-agents.
 
 // A model told to answer once the token budget is spent may still call tools; this far past the budget its run is stopped. Far
 // enough that work already under way, such as researchers handed parts in the step that spent the budget, can't reach it.
 export const BUDGET_HARD_STOP = 2
+
+// Research should finish inside the minute promised in Telegram, even if a model or MCP call stalls.
+export const AGENT_TIMEOUT_MS = 60_000
 
 // How many of the conversation's latest messages a researcher sees with the part it is handed
 export const RESEARCH_CONTEXT_MESSAGES = 6

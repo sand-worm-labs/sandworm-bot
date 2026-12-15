@@ -29,8 +29,7 @@ const baseConfigSchema = v.object({
   // ($0.05/$0.40) cost a third to a half of Haiku 5.5 (OpenRouter prices, 2026-12-15).
   chatModel: v.optional(v.string(), DEFAULT_MODEL),
   researchModel: v.optional(v.string(), DEFAULT_MODEL),
-  // The most tokens one message may use, the chat agent's and its research sub-agents' together. It is the only limit on a
-  // message: there is no step count and no clock.
+  // The most tokens one message may use, the chat agent's and its research sub-agents' together.
   agentMaxTokens: v.optional(v.pipe(v.string(), v.transform(Number), v.number(), v.minValue(1)), '1000000'),
   // Web search for the agent's research; without it, research reads market data only
   exaApiKey: v.optional(v.string()),

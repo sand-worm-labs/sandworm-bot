@@ -139,6 +139,7 @@ agent-working = 💬 On it…
 agent-researching = 🔎 Looking into it… this takes up to a minute.
 agent-busy = ⏳ Still working on your last message. One moment.
 agent-failed = ⚠️ Something went wrong answering that. Try again in a moment.
+agent-timeout = ⏱️ This research took too long and was stopped. Try a narrower question.
 agent-out-of-credit = 🪫 You've used up your free AI credit. Join our Discord to get more.
 agent-discord = 💬 Join our Discord
 agent-deep-research = 🔬 Research this in depth
