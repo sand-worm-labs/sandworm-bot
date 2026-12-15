@@ -2,6 +2,7 @@ import type { Context } from '#root/bot/context.js'
 import type { Workspace } from '#root/notebooks/api.js'
 import type { Job } from '#root/sandworm/research.js'
 import type { Run, Thread } from '#root/sandworm/store.js'
+import { isAgentOn } from '#root/agent/keys.js'
 import { researchOfferData } from '#root/bot/callback-data/research.js'
 import { accountUnavailable } from '#root/bot/handlers/account.js'
 import { ago, clock, escape } from '#root/bot/helpers/format.js'
@@ -26,9 +27,11 @@ export async function offerResearch(ctx: Context, question: string) {
   const kept = await reportFor(ctx.from!.id, question)
   const report = kept ? t('research-offer-update', { built: ago(kept.updatedAt / 1000) }) : t('research-offer-new')
   const keyboard = new InlineKeyboard()
-    .text('⚡ Quick answer', choice('quick'))
-    .text(kept ? '🔄 Update report' : '📓 New report', choice('deep'))
-    .row()
+  // Without the chat agent, a "quick answer" would still start Sandworm in a notebook.
+  // Keep notebook creation behind the user's explicit choice to make or update a report.
+  if (isAgentOn())
+    keyboard.text('⚡ Quick answer', choice('quick'))
+  keyboard.text(kept ? '🔄 Update report' : '📓 New report', choice('deep')).row()
   // Three or four words may still be a token's name
   if (!question.includes('?') && question.split(' ').length <= 4)
     keyboard.text('🛡 It is a token name', choice('token')).row()
@@ -88,9 +91,9 @@ async function begin(ctx: Context, question: string, quick: boolean, start: (tok
   void watch(ctx.api, telegramId)
 }
 
-// A quick answer, or a report the research card confirmed
-export function research(ctx: Context, question: string, quick: boolean, card?: number) {
-  return begin(ctx, question, quick, (token, workspace) => startByRule(token, ctx.from!.id, question, quick, workspace), card)
+// A report the person confirmed on the research card
+export function research(ctx: Context, question: string, card?: number) {
+  return begin(ctx, question, false, (token, workspace) => startByRule(token, ctx.from!.id, question, workspace), card)
 }
 
 // Quick answers ran on this model before threads kept whether they were quick

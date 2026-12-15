@@ -38,16 +38,16 @@ function today() {
 // Asked again, a report is rebuilt in the notebook it already has
 const UPDATE = 'This notebook already holds the report on this question. Update it in place with today\'s data: re-run its cells, fix any that fail, and refresh the numbers, charts and write-up. Do not build a second copy of the report.'
 
-function brief(question: string, quick: boolean, updating: boolean) {
+function brief(question: string, updating: boolean) {
   const wallet = SOLANA_ADDRESS.test(question) ? ` ${SOLANA_WALLET}` : ''
   const update = updating ? ` ${UPDATE}` : ''
   return `${question}
 
-(Sent from Telegram. ${today()}${wallet}${update} ${DEPTH[quick ? 'quick' : 'deep']} Lead with the main finding.)`
+(Sent from Telegram. ${today()}${wallet}${update} ${DEPTH.deep} Lead with the main finding.)`
 }
 
 // Sandworm takes at most 2000 characters a message, and the brief rides along with the question
-export const MAX_QUESTION = 2000 - brief('', false, true).length - SOLANA_WALLET.length - 1
+export const MAX_QUESTION = 2000 - brief('', true).length - SOLANA_WALLET.length - 1
 
 // The notebook research goes in, when it is not a new one
 export interface Notebook { notebookId: string, workspaceId: string, url: string }
@@ -59,15 +59,14 @@ function createNotebook(token: string, title: string, workspace: Workspace) {
   return callTool<Notebook>(token, 'create_notebook', { title: title.slice(0, 80), workspaceId: workspace.id })
 }
 
-// Research in its own new notebook, or in `kept`. A quick answer in a kept notebook is a new question there, not an update.
-export async function startResearch(token: string, question: string, quick: boolean, workspace: Workspace, kept?: Notebook, title = question): Promise<Job & Notebook> {
+// Reports run in their existing notebook, or in a new notebook for the first report.
+export async function startResearch(token: string, question: string, workspace: Workspace, kept?: Notebook, title = question): Promise<Job & Notebook> {
   const notebook = kept ?? await createNotebook(token, title, workspace)
-  // The bot's own models, whatever the workspace is set to: a cheap one for a quick answer, the best for deep research
-  const model = quick ? config.quickModel : config.deepModel
+  const model = config.deepModel
   const { createChat } = await graphql<{ createChat: { id: string } }>(
     token,
     'mutation ($input: CreateChatInput!) { createChat(input: $input) { id } }',
-    { input: { workspaceId: notebook.workspaceId, documentId: notebook.notebookId, message: brief(question, quick, Boolean(kept) && !quick), model } },
+    { input: { workspaceId: notebook.workspaceId, documentId: notebook.notebookId, message: brief(question, Boolean(kept)), model } },
   )
   const [asked] = await messages(token, createChat.id)
   return { chatId: createChat.id, messageId: asked.id, url: notebook.url, model, notebookId: notebook.notebookId, workspaceId: notebook.workspaceId }

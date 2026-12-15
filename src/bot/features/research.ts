@@ -46,9 +46,9 @@ feature.callbackQuery(researchOfferData.filter(), logHandle('research'), async (
     return ctx.editMessageText(ctx.t('research-expired'))
   if (choice === 'token')
     return withMarketData(ctx, () => check(ctx, question))
-  if (isAgentOn())
+  if (choice === 'quick' && isAgentOn())
     return askAgent(ctx, question)
-  return research(ctx, question, choice === 'quick', ctx.callbackQuery.message?.message_id)
+  return research(ctx, question, ctx.callbackQuery.message?.message_id)
 })
 
 feature.callbackQuery(researchButtonData.filter(), logHandle('research-button'), async (ctx) => {
@@ -57,11 +57,9 @@ feature.callbackQuery(researchButtonData.filter(), logHandle('research-button'),
   const question = offeredQuestion(id)
   if (!question)
     return ctx.reply(ctx.t('research-expired'))
-  if (isAgentOn())
+  if (depth === 'quick' && isAgentOn())
     return askAgent(ctx, question)
-  if (depth !== 'quick')
-    return offerResearch(ctx, question)
-  return research(ctx, question, true)
+  return offerResearch(ctx, question)
 })
 
 // A reply to an answer asks more in the same Sandworm chat
