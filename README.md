@@ -12,7 +12,7 @@ Sandworm on Telegram: check a token, read a wallet, get alerts, run your noteboo
 - **Long work**: deep research and notebook runs open with a picture of the steps ahead, a 👀 Watch it live button (the notebook in Sandworm, being built) and the promise of a message when done. That message is new, so Telegram alerts you: a picture of the main finding and its key numbers, a 📖 Read the report link (unlisted: anyone with the link, listed nowhere) and ✏️ Open editable.
 - **Notebooks** (`/notebooks`): your Sandworm notebooks. Run one, read its latest results, schedule it (`/timezone` sets your zone), and get each new run's results in the chat.
 
-Alerts and wallets work without signing in; notebooks and research need a Sandworm account.
+Everyone gets a Sandworm account through their Telegram account the first time they write: the bot signs them in the way Telegram's login widget does, with its own token, so Sandworm's API must have the same token as `TELEGRAM_BOT_TOKEN`. Someone who already has a Sandworm account can switch to it from /login (OAuth), and /logout goes back.
 
 ## CoinGecko
 
@@ -42,7 +42,9 @@ Token checks, wallets, trending lists, alerts, notebook reports and the welcome 
 
 ## State
 
-Everything the bot keeps (sign-ins, research in progress, alerts, reports, time zones) is in one SQLite file, `data/bot.db`, using Node's built-in `node:sqlite`. It holds Sandworm sign-ins, so it stays out of git and is readable by its owner only.
+Everything the bot keeps (sign-ins, research in progress, alerts, reports, time zones) is in Postgres, through [TypeORM](https://typeorm.io): the tables are in [`src/db/entities.ts`](src/db/entities.ts) and change only through migrations in [`src/db/migrations`](src/db/migrations), which run when the bot starts. Add a new migration for each change; never edit one that has shipped. The database holds Sandworm sign-ins, so keep it private.
+
+The bot used to keep all this in an SQLite file. If `data/bot.db` is still there when the bot starts, its rows are copied into Postgres once and the file is renamed `data/bot.db.imported`.
 
 The score is in [`src/token-safety.ts`](src/token-safety.ts).
 
@@ -52,6 +54,7 @@ Needs Node 22.13 or newer.
 
 ```bash
 cp .env.example .env   # set BOT_TOKEN and COINGECKO_API_KEY
+docker compose up -d   # Postgres on port 5433, as DATABASE_URL expects
 npm install
 npm run dev
 ```
@@ -59,5 +62,11 @@ npm run dev
 `npm test` runs the tests.
 
 Sign-in returns to `http://127.0.0.1:8787`, so it works on the computer running the bot. When hosting it, set `SIGN_IN_URL` to its public https address.
+
+## Hosting
+
+It runs on the Stocks server as its own container, beside the Stocks stack and behind its Traefik proxy: see [`deploy/docker-compose.yml`](deploy/docker-compose.yml). Only the sign-in return page is public, at `https://stocks.sandwormlab.xyz/telegram/callback`; the bot polls Telegram. Postgres runs beside it in the same compose file, on a network of its own, with its data in the `postgres` volume; set `POSTGRES_PASSWORD` in `/opt/sandworm-bot/.env` (`openssl rand -hex 24`). To update it, copy the source to `/opt/sandworm-bot/app` and run `docker compose up -d --build` in `/opt/sandworm-bot`.
+
+Only one copy of the bot may run at a time: Telegram hands each message to one poller, so stop the server copy before running `npm run dev` with the same token.
 
 Built on [bot-base/telegram-bot-template](https://github.com/bot-base/telegram-bot-template).

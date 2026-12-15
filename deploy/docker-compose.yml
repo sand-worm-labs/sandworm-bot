@@ -1,0 +1,70 @@
+# The bot on a server that already runs Traefik (the Stocks server). Only the sign-in return page is public:
+# https://stocks.sandwormlab.xyz/telegram/callback. The bot polls Telegram, so nothing else needs to be reachable.
+#
+#   /opt/sandworm-bot/app   the bot's source
+#   /opt/sandworm-bot/.env  BOT_TOKEN, COINGECKO_API_KEY, POSTGRES_PASSWORD (chmod 600)
+#   /opt/sandworm-bot/data  only for the move from SQLite: a bot.db left here is imported once, then renamed
+#
+# Sign-ins, alerts and reports live in Postgres, in the `postgres` volume. The database is on a network
+# of its own and never published. Use a password without URL symbols: openssl rand -hex 24
+#
+#   cd /opt/sandworm-bot && docker compose up -d --build
+services:
+  bot:
+    build: ./app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://bot:${POSTGRES_PASSWORD}@db:5432/bot
+      BOT_MODE: polling
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: '8787'
+      SIGN_IN_URL: https://stocks.sandwormlab.xyz/telegram/
+    volumes:
+      - ./data:/app/data
+    mem_limit: 512m
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8787/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks: [stocks_default, private]
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: stocks_default
+      traefik.http.routers.sandworm-bot.rule: Host(`stocks.sandwormlab.xyz`) && Path(`/telegram/callback`)
+      traefik.http.routers.sandworm-bot.entrypoints: https
+      traefik.http.routers.sandworm-bot.priority: '100'
+      traefik.http.routers.sandworm-bot.tls: 'true'
+      traefik.http.routers.sandworm-bot.tls.certresolver: letsencrypt
+      traefik.http.routers.sandworm-bot.middlewares: sandworm-bot-path
+      traefik.http.middlewares.sandworm-bot-path.stripprefix.prefixes: /telegram
+      traefik.http.services.sandworm-bot.loadbalancer.server.port: '8787'
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: bot
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    mem_limit: 256m
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U bot -d bot]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [private]
+
+volumes:
+  postgres:
+
+networks:
+  stocks_default:
+    external: true
+  private: {}

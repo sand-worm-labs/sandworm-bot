@@ -13,7 +13,7 @@ export async function notify(api: Api, telegramId: number, text: string, other?:
     }
     catch (error) {
       if (error instanceof GrammyError && error.error_code === 403) {
-        updateUser(telegramId, { blocked: true })
+        await updateUser(telegramId, { blocked: true })
         return null
       }
       if (error instanceof GrammyError && error.error_code === 429 && attempt < 2) {

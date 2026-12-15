@@ -17,7 +17,7 @@ import { alertPicture } from '#root/images/cards.js'
 import { tryImage } from '#root/images/render.js'
 import { tokenInfo } from '#root/prices.js'
 import { NETWORKS } from '#root/token-safety.js'
-import { getUser } from '#root/users.js'
+import { timeZoneOf } from '#root/users.js'
 import { movements } from '#root/wallet/solana.js'
 import { quoteName } from '#root/wallet/trades.js'
 import { Composer, InlineKeyboard } from 'grammy'
@@ -68,7 +68,7 @@ function setupKeyboard(id: string, draft: Draft) {
 
 async function openSetup(ctx: Context, target: Omit<Draft, 'rules' | 'expires' | 'telegramId'>) {
   const telegramId = ctx.from!.id
-  const existing = findWatch(telegramId, target.kind, target.network, target.address)
+  const existing = await findWatch(telegramId, target.kind, target.network, target.address)
   for (const [key, draft] of drafts) {
     if (draft.expires < Date.now())
       drafts.delete(key)
@@ -86,12 +86,12 @@ function draftOf(ctx: Context, id: string) {
 
 async function save(ctx: Context, draft: Draft) {
   const telegramId = ctx.from!.id
-  if (!draft.watchId && countWatches(telegramId, draft.kind) >= LIMITS[draft.kind])
+  if (!draft.watchId && await countWatches(telegramId, draft.kind) >= LIMITS[draft.kind])
     return ctx.t('alerts-full', { limit: LIMITS[draft.kind] })
   // A wallet is watched from its newest transaction on; a token's sells are read from its busiest pool
   const cursor = draft.kind === 'wallet' && !draft.watchId ? (await movements(draft.address, { limit: 1 })).newest ?? null : null
   const pool = draft.kind === 'token' ? await mainPool(draft.network, draft.address).catch(() => null) : null
-  saveWatch({ telegramId, kind: draft.kind, network: draft.network, address: draft.address, label: draft.label, pool, rules: draft.rules, cursor })
+  await saveWatch({ telegramId, kind: draft.kind, network: draft.network, address: draft.address, label: draft.label, pool, rules: draft.rules, cursor })
   return null
 }
 
@@ -101,10 +101,10 @@ function watchLine(watch: Watch, index: number, timeZone?: string) {
 }
 
 export async function showAlerts(ctx: Context) {
-  const watches = watchesOf(ctx.from!.id)
+  const watches = await watchesOf(ctx.from!.id)
   if (!watches.length)
     return ctx.reply(ctx.t('alerts-empty'))
-  const timeZone = getUser(ctx.from!.id).timezone ?? undefined
+  const timeZone = await timeZoneOf(ctx.from!.id)
   const keyboard = new InlineKeyboard()
   watches.forEach((watch, index) => keyboard.text(`⚙️ ${index + 1}. ${watch.label}`, `aedit:${watch.id}`))
   const text = [`🔔 <b>Your alerts</b>`, '', ...watches.map((watch, index) => watchLine(watch, index, timeZone)), '', ctx.t('alerts-hint')].join('\n')
@@ -281,14 +281,14 @@ feature.callbackQuery(/^adel:(\w+)$/, logHandle('alert-remove'), async (ctx) => 
   await ctx.answerCallbackQuery()
   if (!draft?.watchId)
     return ctx.editMessageText(ctx.t('alerts-expired'))
-  removeWatch(draft.watchId, ctx.from.id)
+  await removeWatch(draft.watchId, ctx.from.id)
   drafts.delete(id)
   return ctx.editMessageText(`🗑 No more alerts for ${heading(draft)}.`)
 })
 
 feature.callbackQuery(/^aedit:(\d+)$/, logHandle('alert-edit'), async (ctx) => {
   await ctx.answerCallbackQuery()
-  const watch = getWatch(Number((ctx.match as RegExpMatchArray)[1]), ctx.from.id)
+  const watch = await getWatch(Number((ctx.match as RegExpMatchArray)[1]), ctx.from.id)
   if (!watch)
     return ctx.reply(ctx.t('alerts-gone'))
   const { kind, network, address, label } = watch
@@ -297,12 +297,12 @@ feature.callbackQuery(/^aedit:(\d+)$/, logHandle('alert-edit'), async (ctx) => {
 
 feature.callbackQuery(/^amute:(\d+):(\d+)$/, logHandle('alert-mute'), async (ctx) => {
   const [, id, hours] = ctx.match as RegExpMatchArray
-  const watch = getWatch(Number(id), ctx.from.id)
+  const watch = await getWatch(Number(id), ctx.from.id)
   if (!watch)
     return ctx.answerCallbackQuery(ctx.t('alerts-gone'))
   const until = Date.now() + Number(hours) * 3_600_000
-  muteWatch(watch.id, ctx.from.id, until)
-  return ctx.answerCallbackQuery(`🔕 ${watch.label} muted until ${clock(until, getUser(ctx.from.id).timezone ?? undefined)}`)
+  await muteWatch(watch.id, ctx.from.id, until)
+  return ctx.answerCallbackQuery(`🔕 ${watch.label} muted until ${clock(until, await timeZoneOf(ctx.from.id))}`)
 })
 
 export { composer as alertsFeature }

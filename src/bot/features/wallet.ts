@@ -68,8 +68,8 @@ export function walletCard(report: WalletReport, pictured = false) {
   ].filter((line, index, lines) => line || lines[index - 1]).join('\n')
 }
 
-function walletKeyboard(ctx: Context, address: string) {
-  const watching = findWatch(ctx.from!.id, 'wallet', 'solana', address)
+async function walletKeyboard(ctx: Context, address: string) {
+  const watching = await findWatch(ctx.from!.id, 'wallet', 'solana', address)
   const question = `What is the Solana wallet ${address} doing? Look at what it holds, its recent trades and whether they made money.`
   return new InlineKeyboard()
     .text('🔄 Refresh', `wallet:${address}:fresh`)
@@ -88,7 +88,7 @@ export async function showWallet(ctx: Context, address: string, fresh = false) {
     const picture = await tryImage(() => walletPicture(report))
     // A text message cannot become a photo, so the "reading" note makes way for it
     await ctx.api.deleteMessage(status.chat.id, status.message_id).catch(() => {})
-    return await sendWithPicture(ctx.api, status.chat.id, picture, walletCard(report, Boolean(picture)), { reply_markup: walletKeyboard(ctx, address) })
+    return await sendWithPicture(ctx.api, status.chat.id, picture, walletCard(report, Boolean(picture)), { reply_markup: await walletKeyboard(ctx, address) })
   }
   catch (error) {
     ctx.logger.error(error)

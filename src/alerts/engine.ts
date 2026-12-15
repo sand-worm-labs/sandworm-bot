@@ -6,11 +6,13 @@ import { liquidityPulled, priceMove, shouldFire } from '#root/alerts/signals.js'
 import { activeWatches, setCursor, setFired, setPool } from '#root/alerts/watches.js'
 import { coingecko } from '#root/coingecko.js'
 import { config } from '#root/config.js'
-import { db, firstSight } from '#root/db.js'
+import { Sample, Seen } from '#root/db/entities.js'
+import { db, firstSight } from '#root/db/index.js'
 import { every } from '#root/jobs.js'
 import { logger } from '#root/logger.js'
 import { movements, SOL } from '#root/wallet/solana.js'
 import { price, tradesOf } from '#root/wallet/trades.js'
+import { LessThan, MoreThan } from 'typeorm'
 
 export interface Holder { rank: number, share: number }
 
@@ -46,7 +48,7 @@ async function fire(watch: Watch, onEvent: OnEvent, event: AlertEvent, fired?: F
   await onEvent(watch, event)
   if (fired) {
     watch.fired[event.rule as keyof Watch['fired']] = fired
-    setFired(watch.id, watch.fired)
+    await setFired(watch.id, watch.fired)
   }
 }
 
@@ -54,9 +56,9 @@ interface Prices { data: { attributes: { token_prices: Record<string, string | n
 
 // Every token anyone watches is sampled, muted or not, so a window is whole when the mute ends
 async function sampleTokens(onEvent: OnEvent) {
-  const watches = activeWatches('token')
+  const watches = await activeWatches('token')
   const at = Date.now()
-  const insert = db.prepare('INSERT INTO samples (network, address, at, price, liquidity) VALUES (?, ?, ?, ?, ?)')
+  const samples = db.getRepository(Sample)
   await each(Map.groupBy(watches, watch => watch.network), ([network]) => network, async ([network, list]) => {
     const addresses = [...new Set(list.map(watch => watch.address))]
     for (let start = 0; start < addresses.length; start += 100) {
@@ -67,24 +69,23 @@ async function sampleTokens(onEvent: OnEvent) {
         const value = values?.[address] ?? values?.[address.toLowerCase()]
         return value ? Number(value) : null
       }
-      for (const address of chunk)
-        insert.run(network, address, at, pick(data.attributes.token_prices, address), pick(data.attributes.total_reserve_in_usd, address))
+      await samples.insert(chunk.map(address =>
+        ({ network, address, at, price: pick(data.attributes.token_prices, address), liquidity: pick(data.attributes.total_reserve_in_usd, address) })))
     }
   })
-  db.prepare('DELETE FROM samples WHERE at < ?').run(at - KEEP_SAMPLES)
+  await samples.delete({ at: LessThan(at - KEEP_SAMPLES) })
 
-  const history = db.prepare('SELECT at, price, liquidity FROM samples WHERE network = ? AND address = ? AND at > ? ORDER BY at')
   for (const watch of watches) {
     const { fall, jump, drain } = watch.rules
     if (muted(watch) || (fall === undefined && jump === undefined && drain === undefined))
       continue
-    const samples = history.all(watch.network, watch.address, at - HOUR) as { at: number, price: number | null, liquidity: number | null }[]
-    const now = samples.at(-1)
+    const history = await samples.find({ where: { network: watch.network, address: watch.address, at: MoreThan(at - HOUR) }, order: { at: 'ASC' } })
+    const now = history.at(-1)
     if (!now || now.at !== at)
       continue
-    const before = samples.slice(0, -1)
-    const prices = samples.flatMap(sample => sample.price ?? [])
-    const depths = samples.flatMap(sample => sample.liquidity ?? [])
+    const before = history.slice(0, -1)
+    const prices = history.flatMap(sample => sample.price ?? [])
+    const depths = history.flatMap(sample => sample.liquidity ?? [])
     const move = priceMove(before, now)
     if (fall !== undefined && shouldFire(move.fall, fall / 100, watch.fired.fall, at))
       await fire(watch, onEvent, { rule: 'fall', size: move.fall, from: move.high!, to: now.price!, liquidity: now.liquidity, history: prices }, { at, size: move.fall })
@@ -127,24 +128,23 @@ interface Trades {
 }
 
 async function checkSells(onEvent: OnEvent) {
-  const watches = activeWatches('token').filter(watch => watch.rules.sell !== undefined || watch.rules.holder !== undefined)
+  const watches = (await activeWatches('token')).filter(watch => watch.rules.sell !== undefined || watch.rules.holder !== undefined)
   await each(Map.groupBy(watches, watch => `${watch.network}:${watch.address}`).values(), group => group[0].label, async (group) => {
     const { network, address } = group[0]
     const pool = group[0].pool ?? await mainPool(network, address)
     if (!pool)
       return
     if (!group[0].pool)
-      setPool(network, address, pool)
+      await setPool(network, address, pool)
     const wantsHolders = group.some(watch => watch.rules.holder !== undefined)
     const threshold = Math.min(...group.map(watch => watch.rules.sell ?? Infinity), wantsHolders ? HOLDER_MIN_USD : Infinity)
     const [{ data }, holders] = await Promise.all([
       coingecko<Trades>(`networks/${network}/pools/${pool}/trades`, { trade_volume_in_usd_greater_than: String(threshold) }),
       wantsHolders ? topHolders(network, address).catch(() => new Map<string, Holder>()) : new Map<string, Holder>(),
     ])
-    const sells = data.map(trade => trade.attributes)
-      .filter(trade => trade.from_token_address.toLowerCase() === address.toLowerCase())
-      .filter(trade => firstSight(`sell:${network}:${trade.tx_hash}`))
-      .reverse()
+    const ours = data.map(trade => trade.attributes).filter(trade => trade.from_token_address.toLowerCase() === address.toLowerCase())
+    const fresh = await Promise.all(ours.map(trade => firstSight(`sell:${network}:${trade.tx_hash}`)))
+    const sells = ours.filter((_, index) => fresh[index]).reverse()
     const sent = new Map<number, number>()
     for (const trade of sells) {
       const time = Date.parse(trade.block_timestamp)
@@ -165,11 +165,11 @@ async function checkSells(onEvent: OnEvent) {
 
 // Only what the wallet did after the watch began: its cursor is the newest transaction already looked at
 async function checkWallets(onEvent: OnEvent) {
-  await each(activeWatches('wallet'), watch => watch.label, async (watch) => {
+  await each(await activeWatches('wallet'), watch => watch.label, async (watch) => {
     const { newest, list } = await movements(watch.address, { limit: 20, since: watch.cursor ?? undefined })
     if (!newest)
       return
-    setCursor(watch.id, newest)
+    await setCursor(watch.id, newest)
     if (!watch.cursor || muted(watch))
       return
     const found = list.reverse().map(movement => ({ movement, trades: tradesOf(movement) })).filter(item => item.trades.length)
@@ -191,6 +191,6 @@ export function startAlerts(onEvent: OnEvent) {
   every('alert sells', config.alertTradeSeconds, () => checkSells(onEvent))
   every('alert wallets', config.alertWalletSeconds, () => checkWallets(onEvent))
   every('forget seen', 6 * 3600, async () => {
-    db.prepare('DELETE FROM seen WHERE at < ?').run(Date.now() - 3 * 86_400_000)
+    await db.getRepository(Seen).delete({ at: LessThan(Date.now() - 3 * 86_400_000) })
   })
 }

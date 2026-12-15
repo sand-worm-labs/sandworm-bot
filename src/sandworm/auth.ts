@@ -1,6 +1,9 @@
-// Signing in to Sandworm (OAuth 2.1 with PKCE), so the bot can act for a Telegram user.
-import { createHash, randomBytes } from 'node:crypto'
+// Signing in to Sandworm, so the bot can act for a Telegram user: with their Telegram account by default,
+// or with a Sandworm account they already have (OAuth 2.1 with PKCE).
+import { Buffer } from 'node:buffer'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { config } from '#root/config.js'
+import type { Account } from '#root/sandworm/store.js'
 import { deleteAccount, getAccount, getClient, setAccount, setClient } from '#root/sandworm/store.js'
 
 interface SignIn {
@@ -15,7 +18,7 @@ export const TICKET = 'in_'
 
 class Refused extends Error {}
 
-const redirectUri = new URL('/callback', config.signInUrl).toString()
+const redirectUri = new URL('callback', config.signInUrl.endsWith('/') ? config.signInUrl : `${config.signInUrl}/`).toString()
 // Keyed by the state sent to Sandworm, then by the ticket handed back to Telegram
 const waiting = new Map<string, SignIn>()
 const random = () => randomBytes(32).toString('base64url')
@@ -36,11 +39,11 @@ async function post<T>(path: string, body: object): Promise<T> {
 
 // The bot registers itself the first time, and again if its address changes
 async function clientId() {
-  const known = getClient()
+  const known = await getClient()
   if (known?.redirectUri === redirectUri)
     return known.id
   const client = await post<{ client_id: string }>('register', { client_name: 'Sandworm Telegram Bot', redirect_uris: [redirectUri] })
-  setClient({ id: client.client_id, redirectUri })
+  await setClient({ id: client.client_id, redirectUri })
   return client.client_id
 }
 
@@ -52,12 +55,52 @@ function take(key: string) {
 
 async function keep(telegramId: number, grant: object) {
   const tokens = await post<{ access_token: string, refresh_token: string, expires_in: number }>('token', grant)
-  setAccount(telegramId, {
+  await setAccount(telegramId, {
     access: tokens.access_token,
     refresh: tokens.refresh_token,
     expiresAt: Date.now() + tokens.expires_in * 1000,
+    via: 'sandworm',
   })
   return tokens.access_token
+}
+
+export interface TelegramPerson {
+  id: number
+  first_name?: string
+  last_name?: string
+  username?: string
+}
+
+// Signed the way Telegram signs its login widget, with this bot's token, so Sandworm takes it as the person's Telegram sign-in.
+// The same Telegram account always lands on the same Sandworm account, made the first time.
+export async function signInWithTelegram({ id, first_name, last_name, username }: TelegramPerson) {
+  const fields = { id, first_name, last_name, username, auth_date: Math.floor(Date.now() / 1000) }
+  const checked = Object.entries(fields)
+    .filter(([, value]) => value !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => `${key}=${value}`)
+    .join('\n')
+  const secret = createHash('sha256').update(config.botToken).digest()
+  const hash = createHmac('sha256', secret).update(checked).digest('hex')
+
+  const response = await fetch(new URL('/api/auth/telegram/login', config.sandwormUrl), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...fields, hash }),
+    signal: AbortSignal.timeout(20_000),
+  })
+  if (!response.ok)
+    throw new Error(`Sandworm ${response.status} for Telegram sign-in`)
+  // The session comes back as cookies, as it does for the website
+  const access = response.headers.getSetCookie()
+    .map(cookie => cookie.match(/^access_token=([^;]+)/)?.[1])
+    .find(Boolean)
+  if (!access)
+    throw new Error('Sandworm sent no session for the Telegram sign-in')
+  const { exp } = JSON.parse(Buffer.from(access.split('.')[1], 'base64url').toString()) as { exp: number }
+  // The bot can always sign in again, so it keeps no refresh token
+  await setAccount(id, { access, refresh: '', expiresAt: exp * 1000, via: 'telegram' })
+  return access
 }
 
 export async function signInLink(telegramId: number) {
@@ -121,18 +164,20 @@ export function unfinished(telegramId: number) {
   return [...waiting.values()].some(signIn => signIn.code && signIn.telegramId === telegramId && signIn.expiresAt > Date.now())
 }
 
-export function signOut(telegramId: number) {
-  deleteAccount(telegramId)
+export async function signOut(telegramId: number) {
+  await deleteAccount(telegramId)
 }
 
-async function renew(telegramId: number, refresh: string) {
+async function renew(telegramId: number, { refresh, via }: Account) {
+  if (via === 'telegram')
+    return signInWithTelegram({ id: telegramId })
   try {
     return await keep(telegramId, { grant_type: 'refresh_token', refresh_token: refresh })
   }
   catch (error) {
     if (!(error instanceof Refused))
       throw error
-    signOut(telegramId)
+    await signOut(telegramId)
     return null
   }
 }
@@ -142,12 +187,12 @@ const renewing = new Map<number, Promise<string | null>>()
 
 // A working access token, renewed when it has run out. Null means not signed in.
 export async function accessToken(telegramId: number) {
-  const account = getAccount(telegramId)
+  const account = await getAccount(telegramId)
   if (!account)
     return null
   if (Date.now() < account.expiresAt - 60_000)
     return account.access
   if (!renewing.has(telegramId))
-    renewing.set(telegramId, renew(telegramId, account.refresh).finally(() => renewing.delete(telegramId)))
+    renewing.set(telegramId, renew(telegramId, account).finally(() => renewing.delete(telegramId)))
   return renewing.get(telegramId)!
 }

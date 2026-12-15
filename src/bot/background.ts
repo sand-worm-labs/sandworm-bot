@@ -5,8 +5,8 @@ import { runReports, stopFollowing } from '#root/bot/features/notebooks.js'
 import { pauseResearch, resumeResearch } from '#root/bot/features/research.js'
 import { stopJobs } from '#root/jobs.js'
 
-export function startBackground(api: Api) {
-  resumeResearch(api)
+export async function startBackground(api: Api) {
+  await resumeResearch(api)
   runAlerts(api)
   runReports(api)
 }

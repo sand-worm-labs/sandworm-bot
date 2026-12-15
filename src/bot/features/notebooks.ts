@@ -13,25 +13,17 @@ import { tryImage } from '#root/images/render.js'
 import { NOTEBOOK_STEPS, workingPicture } from '#root/images/research.js'
 import { every } from '#root/jobs.js'
 import { logger } from '#root/logger.js'
-import { lastRun, notebooks, notebookUrl, publicUrl, removeSchedule, results, runNotebook, schedule, setSchedule, shareLink, summary, workspaces } from '#root/notebooks/api.js'
+import { chosenWorkspace, lastRun, notebooks, notebookUrl, publicUrl, removeSchedule, results, runNotebook, schedule, setSchedule, shareLink, summary, workspaces } from '#root/notebooks/api.js'
 import { activeReports, getReport, removeReport, reportedIds, saveReport } from '#root/notebooks/reports.js'
 import { CHOICES, describeSchedule, ZONES } from '#root/notebooks/schedules.js'
 import { SandwormError } from '#root/sandworm/api.js'
 import { accessToken } from '#root/sandworm/auth.js'
-import { getUser, timeZoneNamed, updateUser } from '#root/users.js'
+import { getUser, timeZoneNamed, timeZoneOf, updateUser } from '#root/users.js'
 import { Composer, InlineKeyboard } from 'grammy'
 
 const PAGE = 8
 const ICONS: Record<Notebook['runtime'], string> = { CLOUD: '☁️', BROWSER_DASHBOARD: '📊', BROWSER_ANALYSIS: '🧪' }
 const KINDS: Record<Notebook['runtime'], string> = { CLOUD: 'Cloud notebook', BROWSER_DASHBOARD: 'Live dashboard', BROWSER_ANALYSIS: 'Browser analysis' }
-
-// The workspace the bot works in: the one picked here, else the user's Sandworm default
-async function workspaceOf(token: string, telegramId: number) {
-  const { list, defaultId } = await workspaces(token)
-  const picked = getUser(telegramId).workspaceId
-  const workspace = list.find(one => one.id === picked) ?? list.find(one => one.id === defaultId) ?? list[0]
-  return { workspace, all: list }
-}
 
 // Runs a screen that needs Sandworm: offers sign-in when there is none
 async function signedIn(ctx: Context, work: (token: string) => Promise<unknown>) {
@@ -56,9 +48,9 @@ function show(ctx: Context, text: string, keyboard: InlineKeyboard) {
 }
 
 async function listScreen(ctx: Context, token: string, page: number) {
-  const { workspace, all } = await workspaceOf(token, ctx.from!.id)
+  const { workspace, all } = await chosenWorkspace(token, ctx.from!.id)
   const list = await notebooks(token, workspace.id)
-  const reported = reportedIds(ctx.from!.id)
+  const reported = await reportedIds(ctx.from!.id)
   const pages = Math.max(1, Math.ceil(list.length / PAGE))
   const at = Math.min(Math.max(0, page), pages - 1)
   const keyboard = new InlineKeyboard()
@@ -84,15 +76,15 @@ export function showNotebooks(ctx: Context, page = 0) {
 
 async function cardScreen(ctx: Context, token: string, notebookId: string) {
   const telegramId = ctx.from!.id
-  const { workspace } = await workspaceOf(token, telegramId)
+  const { workspace } = await chosenWorkspace(token, telegramId)
   const notebook = (await notebooks(token, workspace.id)).find(one => one.id === notebookId)
   if (!notebook)
     return ctx.reply(ctx.t('notebooks-gone'))
-  const timeZone = getUser(telegramId).timezone ?? undefined
+  const timeZone = await timeZoneOf(telegramId)
   const cloud = notebook.runtime === 'CLOUD'
   const [schedules, run] = cloud ? await Promise.all([schedule(token, notebookId), results(token, workspace.id, notebookId)]) : [[], null]
   const active = schedules.find(one => one.isActive)
-  const report = getReport(telegramId, notebookId)
+  const report = await getReport(telegramId, notebookId)
   const ran = run && lastRun(run)
   const lines = [
     `📓 <b>${escape(notebook.title)}</b>`,
@@ -155,14 +147,14 @@ function digestKeyboard(report: Pick<Report, 'workspaceId' | 'notebookId' | 'onc
 
 // A run that finished: its picture and write-up as a new message, so the person is alerted
 async function deliverReport(api: Api, token: string, report: Report, run: RunReport) {
-  const timeZone = getUser(report.telegramId).timezone ?? undefined
+  const timeZone = await timeZoneOf(report.telegramId)
   const notebook = (await notebooks(token, report.workspaceId)).find(one => one.id === report.notebookId)
   const text = await digest(token, report, run, timeZone)
   await notify(api, report.telegramId, text, { reply_markup: digestKeyboard(report, notebook ? publicUrl(notebook) : null) }, await digestPicture(report.title, run, timeZone))
   if (report.once)
-    removeReport(report.telegramId, report.notebookId)
+    await removeReport(report.telegramId, report.notebookId)
   else
-    saveReport({ ...report, lastRun: lastRun(run) })
+    await saveReport({ ...report, lastRun: lastRun(run) })
 }
 
 // Runs being followed live; the two-minute round leaves them alone
@@ -181,7 +173,7 @@ async function followRun(api: Api, report: Report) {
       const run = await results(token, report.workspaceId, report.notebookId, 45)
       const ran = lastRun(run)
       if (run.status === 'idle' && ran && ran > (report.lastRun ?? ''))
-        return await deliverReport(api, token, getReport(report.telegramId, report.notebookId) ?? report, run)
+        return await deliverReport(api, token, await getReport(report.telegramId, report.notebookId) ?? report, run)
       // Not started yet, or a run that changed nothing
       if (run.status === 'idle')
         await wait(10_000, undefined, { signal: closing.signal })
@@ -202,38 +194,38 @@ export function stopFollowing() {
 
 async function toggleReports(ctx: Context, token: string, notebookId: string) {
   const telegramId = ctx.from!.id
-  const current = getReport(telegramId, notebookId)
+  const current = await getReport(telegramId, notebookId)
   if (current && !current.once) {
-    removeReport(telegramId, notebookId)
+    await removeReport(telegramId, notebookId)
     return cardScreen(ctx, token, notebookId)
   }
-  const { workspace } = await workspaceOf(token, telegramId)
+  const { workspace } = await chosenWorkspace(token, telegramId)
   const notebook = (await notebooks(token, workspace.id)).find(one => one.id === notebookId)
   const run = await results(token, workspace.id, notebookId)
-  saveReport({ telegramId, workspaceId: workspace.id, notebookId, title: notebook?.title ?? 'Notebook', lastRun: lastRun(run), once: false })
+  await saveReport({ telegramId, workspaceId: workspace.id, notebookId, title: notebook?.title ?? 'Notebook', lastRun: lastRun(run), once: false })
   return cardScreen(ctx, token, notebookId)
 }
 
 async function runNow(ctx: Context, token: string, notebookId: string) {
   const telegramId = ctx.from!.id
-  const { workspace } = await workspaceOf(token, telegramId)
+  const { workspace } = await chosenWorkspace(token, telegramId)
   const notebook = (await notebooks(token, workspace.id)).find(one => one.id === notebookId)
   if (!notebook)
     return ctx.reply(ctx.t('notebooks-gone'))
   const before = lastRun(await results(token, workspace.id, notebookId))
   await runNotebook(token, workspace.id, notebookId)
   // The results come here when it finishes, whether or not reports are on
-  if (!getReport(telegramId, notebookId))
-    saveReport({ telegramId, workspaceId: workspace.id, notebookId, title: notebook.title, lastRun: before, once: true })
-  void followRun(ctx.api, getReport(telegramId, notebookId)!)
-  const started = `Started ${clock(Date.now(), getUser(telegramId).timezone ?? undefined)}`
+  if (!await getReport(telegramId, notebookId))
+    await saveReport({ telegramId, workspaceId: workspace.id, notebookId, title: notebook.title, lastRun: before, once: true })
+  void followRun(ctx.api, (await getReport(telegramId, notebookId))!)
+  const started = `Started ${clock(Date.now(), await timeZoneOf(telegramId))}`
   const picture = await tryImage(() => workingPicture({ label: 'Running notebook', title: notebook.title, started, steps: NOTEBOOK_STEPS }))
   const keyboard = new InlineKeyboard().url('👀 Watch it live', notebookUrl(workspace.id, notebookId))
   return sendWithPicture(ctx.api, ctx.chat!.id, picture, ctx.t('notebooks-running', { title: escape(notebook.title) }), { reply_markup: keyboard })
 }
 
 async function share(ctx: Context, token: string, notebookId: string) {
-  const { workspace } = await workspaceOf(token, ctx.from!.id)
+  const { workspace } = await chosenWorkspace(token, ctx.from!.id)
   const link = await shareLink(token, notebookId, workspace.id).catch(() => null)
   if (!link)
     return ctx.reply(ctx.t('notebooks-share-failed'))
@@ -241,13 +233,13 @@ async function share(ctx: Context, token: string, notebookId: string) {
 }
 
 async function latest(ctx: Context, token: string, notebookId: string) {
-  const { workspace } = await workspaceOf(token, ctx.from!.id)
+  const { workspace } = await chosenWorkspace(token, ctx.from!.id)
   const notebook = (await notebooks(token, workspace.id)).find(one => one.id === notebookId)
   const run = await results(token, workspace.id, notebookId)
   if (!lastRun(run))
     return ctx.reply(ctx.t('notebooks-never-ran'))
   const report = { workspaceId: workspace.id, notebookId, title: notebook?.title ?? 'Notebook', once: true }
-  const timeZone = getUser(ctx.from!.id).timezone ?? undefined
+  const timeZone = await timeZoneOf(ctx.from!.id)
   const picture = await digestPicture(report.title, run, timeZone)
   return sendWithPicture(ctx.api, ctx.chat!.id, picture, await digest(token, report, run, timeZone), { reply_markup: digestKeyboard(report, notebook ? publicUrl(notebook) : null) })
 }
@@ -265,7 +257,7 @@ function askZone(ctx: Context, notebookId?: string) {
 }
 
 async function scheduleScreen(ctx: Context, token: string, notebookId: string) {
-  const timeZone = getUser(ctx.from!.id).timezone
+  const timeZone = (await getUser(ctx.from!.id)).timezone
   if (!timeZone)
     return askZone(ctx, notebookId)
   const current = (await schedule(token, notebookId)).find(one => one.isActive)
@@ -285,24 +277,24 @@ async function scheduleScreen(ctx: Context, token: string, notebookId: string) {
 
 async function setRunTime(ctx: Context, token: string, code: string, notebookId: string) {
   const telegramId = ctx.from!.id
-  const { workspace } = await workspaceOf(token, telegramId)
+  const { workspace } = await chosenWorkspace(token, telegramId)
   if (code === 'off') {
     await removeSchedule(token, workspace.id, notebookId)
     return cardScreen(ctx, token, notebookId)
   }
-  await setSchedule(token, workspace.id, notebookId, CHOICES[code].cron, getUser(telegramId).timezone ?? 'UTC')
+  await setSchedule(token, workspace.id, notebookId, CHOICES[code].cron, (await getUser(telegramId)).timezone ?? 'UTC')
   // A schedule set from here is for reading here
-  const current = getReport(telegramId, notebookId)
+  const current = await getReport(telegramId, notebookId)
   if (!current || current.once) {
     const notebook = (await notebooks(token, workspace.id)).find(one => one.id === notebookId)
     const run = await results(token, workspace.id, notebookId)
-    saveReport({ telegramId, workspaceId: workspace.id, notebookId, title: notebook?.title ?? 'Notebook', lastRun: lastRun(run), once: false })
+    await saveReport({ telegramId, workspaceId: workspace.id, notebookId, title: notebook?.title ?? 'Notebook', lastRun: lastRun(run), once: false })
   }
   return cardScreen(ctx, token, notebookId)
 }
 
 export async function setZone(ctx: Context, zone: string) {
-  updateUser(ctx.from!.id, { timezone: zone })
+  await updateUser(ctx.from!.id, { timezone: zone })
   const notebookId = ctx.session.scheduleFor
   ctx.session.asking = undefined
   ctx.session.scheduleFor = undefined
@@ -325,7 +317,7 @@ export function typedZone(ctx: Context, text: string) {
 // Every couple of minutes: any reported notebook with results newer than the last ones sent
 export function runReports(api: Api) {
   every('notebook reports', 120, async () => {
-    for (const report of activeReports()) {
+    for (const report of await activeReports()) {
       try {
         if (following.has(`${report.telegramId}:${report.notebookId}`))
           continue
@@ -341,7 +333,7 @@ export function runReports(api: Api) {
       catch (error) {
         // A notebook that was deleted or left behind stops being reported
         if (error instanceof SandwormError && (error.status === 403 || error.status === 404))
-          removeReport(report.telegramId, report.notebookId)
+          await removeReport(report.telegramId, report.notebookId)
         logger.warn({ msg: `Report check failed for ${report.notebookId}`, err: error })
       }
     }
@@ -380,7 +372,7 @@ feature.callbackQuery('nb:ws', logHandle('notebooks-workspaces'), async (ctx) =>
 
 feature.callbackQuery(/^nb:w:([\w-]+)$/, logHandle('notebooks-workspace'), async (ctx) => {
   await ctx.answerCallbackQuery()
-  updateUser(ctx.from.id, { workspaceId: (ctx.match as RegExpMatchArray)[1] })
+  await updateUser(ctx.from.id, { workspaceId: (ctx.match as RegExpMatchArray)[1] })
   return showNotebooks(ctx)
 })
 
@@ -400,7 +392,7 @@ feature.callbackQuery(/^nb:([orxsp]|share):([\w-]+)$/, logHandle('notebook'), as
 })
 
 feature.callbackQuery(/^nb:off:([\w-]+)$/, logHandle('notebook-reports-off'), async (ctx) => {
-  removeReport(ctx.from.id, (ctx.match as RegExpMatchArray)[1])
+  await removeReport(ctx.from.id, (ctx.match as RegExpMatchArray)[1])
   await ctx.answerCallbackQuery(ctx.t('notebooks-reports-off'))
   return ctx.editMessageReplyMarkup()
 })

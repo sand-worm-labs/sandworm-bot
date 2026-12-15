@@ -7,11 +7,16 @@ const baseConfigSchema = v.object({
   logLevel: v.optional(v.pipe(v.string(), v.picklist(['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'silent'])), 'info'),
   botToken: v.pipe(v.string(), v.regex(/^\d+:[\w-]+$/, 'Invalid token')),
   coingeckoApiKey: v.pipe(v.string(), v.minLength(1, 'COINGECKO_API_KEY is missing')),
+  // postgres://user:password@host:5432/database
+  databaseUrl: v.pipe(v.string(), v.minLength(1, 'DATABASE_URL is missing')),
   botAllowedUpdates: v.optional(v.pipe(v.string(), v.transform(JSON.parse), v.array(v.picklist(API_CONSTANTS.ALL_UPDATE_TYPES))), '[]'),
   sandwormUrl: v.optional(v.pipe(v.string(), v.url()), 'https://app.sandwormlab.xyz'),
   sandwormMcpUrl: v.optional(v.pipe(v.string(), v.url()), 'https://mcp.sandwormlab.xyz/mcp'),
-  // Where the browser returns after sign-in: this bot. In webhook mode, set it to the bot's public https address.
+  // Where the browser returns after sign-in: this bot's public address, which may sit under a path (https://example.com/telegram/)
   signInUrl: v.optional(v.pipe(v.string(), v.url()), 'http://127.0.0.1:8787'),
+  // Where the bot's own small web server listens. In a container, set SERVER_HOST=0.0.0.0.
+  serverHost: v.optional(v.string(), '127.0.0.1'),
+  serverPort: v.optional(v.pipe(v.string(), v.transform(Number), v.number()), '8787'),
   // OpenRouter model names: a light one for quick answers, a strong one for reports
   quickModel: v.optional(v.string(), 'anthropic/claude-haiku-5.5'),
   deepModel: v.optional(v.string(), 'anthropic/claude-sonnet-5.5'),
@@ -45,8 +50,6 @@ const configSchema = v.variant('botMode', [
       ...baseConfigSchema.entries,
       botWebhook: v.pipe(v.string(), v.url()),
       botWebhookSecret: v.pipe(v.string(), v.minLength(12)),
-      serverHost: v.optional(v.string(), '0.0.0.0'),
-      serverPort: v.optional(v.pipe(v.string(), v.transform(Number), v.number()), '80'),
     }),
     v.transform(input => ({
       ...input,

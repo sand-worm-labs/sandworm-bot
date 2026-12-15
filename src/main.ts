@@ -8,6 +8,7 @@ import { startBackground, stopBackground } from '#root/bot/background.js'
 import { createBot } from '#root/bot/index.js'
 import { setProfile } from '#root/bot/profile.js'
 import { config } from '#root/config.js'
+import { db, openDatabase } from '#root/db/index.js'
 import { logger } from '#root/logger.js'
 import { createServer, createServerManager } from '#root/server/index.js'
 import { run } from '@grammyjs/runner'
@@ -21,8 +22,8 @@ async function startPolling(config: PollingConfig) {
 
   // In polling mode the server is only there for the browser to return to after sign-in
   const serverManager = createServerManager(createServer({ bot, config, logger }), {
-    host: '127.0.0.1',
-    port: Number(new URL(config.signInUrl).port),
+    host: config.serverHost,
+    port: config.serverPort,
   })
 
   // graceful shutdown
@@ -31,6 +32,7 @@ async function startPolling(config: PollingConfig) {
     stopBackground()
     await runner?.stop()
     await serverManager.stop()
+    await db.destroy()
   })
 
   await Promise.all([
@@ -53,7 +55,7 @@ async function startPolling(config: PollingConfig) {
     msg: 'Bot running...',
     username: bot.botInfo.username,
   })
-  startBackground(bot.api)
+  await startBackground(bot.api)
 }
 
 async function startWebhook(config: WebhookConfig) {
@@ -76,6 +78,7 @@ async function startWebhook(config: WebhookConfig) {
     logger.info('Shutdown')
     stopBackground()
     await serverManager.stop()
+    await db.destroy()
   })
 
   // to prevent receiving updates before the bot is ready
@@ -98,10 +101,11 @@ async function startWebhook(config: WebhookConfig) {
     msg: 'Webhook was set',
     url: config.botWebhook,
   })
-  startBackground(bot.api)
+  await startBackground(bot.api)
 }
 
 try {
+  await openDatabase()
   if (config.isWebhookMode)
     await startWebhook(config)
   else if (config.isPollingMode)

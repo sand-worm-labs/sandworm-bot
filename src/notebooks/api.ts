@@ -2,10 +2,11 @@
 import { config } from '#root/config.js'
 import { graphql, post, read, SandwormError } from '#root/sandworm/api.js'
 import { callTool } from '#root/sandworm/tool.js'
+import { getUser } from '#root/users.js'
 
 export type Runtime = 'CLOUD' | 'BROWSER_DASHBOARD' | 'BROWSER_ANALYSIS'
 export interface Notebook { id: string, title: string, runtime: Runtime, updatedAt: string, slug: string | null, publishedAt: string | null }
-export interface Workspace { id: string, name: string }
+export interface Workspace { id: string, name: string, assistantModel: string | null }
 export interface Schedule { cron: string | null, timezone: string | null, isActive: boolean, nextExecutionAt: string | null }
 
 export interface Cell {
@@ -23,9 +24,52 @@ export const notebookUrl = (workspaceId: string, id: string) => `${config.sandwo
 export async function workspaces(token: string) {
   const data = await graphql<{ getUserWorkspaces: Workspace[], getUserWorkspaceInfo: { id: string } }>(
     token,
-    'query { getUserWorkspaces { id name } getUserWorkspaceInfo { id } }',
+    'query { getUserWorkspaces { id name assistantModel } getUserWorkspaceInfo { id } }',
   )
   return { list: data.getUserWorkspaces, defaultId: data.getUserWorkspaceInfo.id }
+}
+
+// The workspace the bot works in: the one picked here, else the user's Sandworm default
+export async function chosenWorkspace(token: string, telegramId: number) {
+  const { list, defaultId } = await workspaces(token)
+  const picked = (await getUser(telegramId)).workspaceId
+  const workspace = list.find(one => one.id === picked) ?? list.find(one => one.id === defaultId) ?? list[0]
+  return { workspace, all: list }
+}
+
+export interface Model { id: string, name: string, input: number | null, output: number | null }
+let catalog: { at: number, models: Promise<Model[]> } | undefined
+
+// Every model on OpenRouter with its price per million tokens, known for an hour
+export function models(token: string) {
+  if (!catalog || catalog.at < Date.now() - 3_600_000) {
+    const perMillion = (price?: string) => (price ? Number(price) * 1e6 : null)
+    const list = graphql<{ openRouterModels: { id: string, name: string, details: { pricing?: { prompt?: string, completion?: string } } | null }[] }>(
+      token,
+      'query { openRouterModels { id name details } }',
+    ).then(data => data.openRouterModels.map(model => ({
+      id: model.id,
+      name: model.name.replace(/^[^:]+:\s*/, ''),
+      input: perMillion(model.details?.pricing?.prompt),
+      output: perMillion(model.details?.pricing?.completion),
+    })))
+    catalog = { at: Date.now(), models: list }
+    list.catch(() => (catalog = undefined))
+  }
+  return catalog.models
+}
+
+export async function credits(token: string, workspaceId: string) {
+  const { openRouterAccountCredits } = await graphql<{ openRouterAccountCredits: { availableCredits: number, totalCredits: number } }>(
+    token,
+    'query ($workspaceId: String!) { openRouterAccountCredits(workspaceId: $workspaceId) { availableCredits totalCredits } }',
+    { workspaceId },
+  )
+  return openRouterAccountCredits
+}
+
+export async function setModel(token: string, workspaceId: string, model: string) {
+  await graphql(token, 'mutation ($workspaceId: String!, $model: String!) { setWorkspaceDefaultAiModel(workspaceId: $workspaceId, model: $model) }', { workspaceId, model })
 }
 
 // Live notebooks, most recently edited first

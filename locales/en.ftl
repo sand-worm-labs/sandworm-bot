@@ -22,10 +22,14 @@ notebooks =
     .description = Your Sandworm notebooks and reports
 timezone =
     .description = Set your time zone for schedules
+settings =
+    .description = Model, credits and live updates
+model =
+    .description = Choose the workspace's AI model
 login =
-    .description = Connect your Sandworm account
+    .description = Your Sandworm account
 logout =
-    .description = Disconnect your Sandworm account
+    .description = Go back to your Telegram's Sandworm account
 help =
     .description = What I can do
 language =
@@ -58,7 +62,7 @@ welcome =
     🔔 <b>Alerts</b>: price drops, pulled liquidity, big holders selling
     📓 <b>Notebooks</b>: run them, schedule them, get reports here
 
-    🔐 /login connects your Sandworm account.
+    🔐 Your Sandworm account comes with your Telegram: /login shows it.
     Send a token name, a token or wallet address, or a question to start.
 
 help-text =
@@ -71,11 +75,12 @@ help-text =
     ⚡ /ask and a question gives a quick answer
     🔬 /research and a question does a deep one
     🛑 /stop ends the research that is running
+    ⚙️ /settings changes the AI model and live updates
     👛 /wallet and a Solana address shows its holdings and trades
     🔔 /alerts lists what you are watching
     📓 /notebooks opens your Sandworm notebooks
-    🔐 /login connects your Sandworm account
-    🚪 /logout disconnects it
+    🔐 /login shows your Sandworm account, or switches to one you already have
+    ↩️ /logout goes back to the account that comes with your Telegram
     ❓ /start brings the menu back
 
     You can also just type. A token name or address gets a safety check, a Solana wallet address gets a wallet report, and a question gets an offer to research it. Solana, Base, Ethereum and BNB are covered.
@@ -147,6 +152,13 @@ research-alert-note = 🔔 You'll get a message when it's done. Tap 👀 Watch i
 research-ready = 🔔 <b>Your research is ready</b>
 research-stopped = 🛑 <b>Stopped</b> after { $time }. What was built so far is in the notebook.
 research-unfinished = ⚠️ <b>Did not finish</b> ({ $time })
+research-carrying-on =
+    ⏳ <b>Still working.</b> Sandworm reached its limit for one go, so I asked it to carry on (round { $round } of { $of }).
+    Nothing for you to do: I'll message you when it's done.
+research-lost = The bot lost track of this research. Sandworm may still be working on it: open the notebook to see where it is.
+research-out-of-rounds =Sandworm reached its limit several times and stopped before finishing. What it built so far is in the notebook: open it to carry on there, or ask a narrower question.
+research-live-on = 📜 Live updates on: a running log of each step, here and in later research.
+research-live-off = Live updates off. You'll still get a message if a step fails or takes long.
 research-taken-over = A message typed in the Sandworm chat took this report over, so the bot stopped following it. Open the notebook to see where it got to.
 research-no-answer = Sandworm sent no answer. Check that your workspace has AI credits.
 research-reply = <i>Reply to this message to ask a follow-up.</i>
@@ -167,13 +179,24 @@ login-start =
 
     The button works for 10 minutes.
 login-local = <i>Test setup: open it on the computer the bot is running on.</i>
+login-telegram =
+    ✅ <b>Signed in to Sandworm with your Telegram</b>
+    Workspace: { $workspace }
+
+    Already have a Sandworm account? Use that one here instead.
 login-done =
-    ✅ <b>Signed in to Sandworm</b>
+    ✅ <b>Signed in with your Sandworm account</b>
     Default workspace: { $workspace }
 login-failed = That sign-in code has expired, was already used, or was asked for by a different Telegram account. Send /login here and try again.
 login-unfinished = 🔐 Your sign-in is not finished. Go back to the browser page, copy the message shown there and send it here.
 login-error = Sandworm did not answer. Try again in a minute.
-logout-done = 🚪 Disconnected. The bot no longer holds your Sandworm sign-in.
+logout-done = ↩️ Back on the Sandworm account that comes with your Telegram. The bot no longer holds your other sign-in.
+
+## Settings
+
+settings-model-note = Sandworm chat and deep research from Telegram use it. Quick answers use { $quick }.
+settings-live-note = A running log of each step while research runs. Failures and slow steps always get a message.
+settings-model-set = 🧠 Model changed for this workspace
 
 ## Language Feature
 

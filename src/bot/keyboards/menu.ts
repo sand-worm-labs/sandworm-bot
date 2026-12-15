@@ -15,6 +15,7 @@ export function menuKeyboard() {
     .text('📓 Notebooks', 'menu:notebooks')
     .text('❓ Help', 'menu:help')
     .row()
+    .text('⚙️ Settings', 'settings')
     .text('🔐 Sign in', 'login')
     .url('🌐 Open Sandworm', config.sandwormUrl)
 }

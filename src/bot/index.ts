@@ -10,6 +10,7 @@ import { loginFeature } from '#root/bot/features/login.js'
 import { menuFeature } from '#root/bot/features/menu.js'
 import { notebooksFeature } from '#root/bot/features/notebooks.js'
 import { researchFeature } from '#root/bot/features/research.js'
+import { settingsFeature } from '#root/bot/features/settings.js'
 import { unhandledFeature } from '#root/bot/features/unhandled.js'
 import { walletFeature } from '#root/bot/features/wallet.js'
 import { welcomeFeature } from '#root/bot/features/welcome.js'
@@ -81,9 +82,9 @@ export function createBot(token: string, dependencies: Dependencies, botConfig?:
   }))
   protectedBot.use(i18n)
   // Writing to the bot again undoes a block, so alerts and reports start again
-  protectedBot.use((ctx, next) => {
-    if (ctx.from && getUser(ctx.from.id).blocked)
-      updateUser(ctx.from.id, { blocked: false })
+  protectedBot.use(async (ctx, next) => {
+    if (ctx.from && (await getUser(ctx.from.id)).blocked)
+      await updateUser(ctx.from.id, { blocked: false })
     return next()
   })
 
@@ -97,6 +98,7 @@ export function createBot(token: string, dependencies: Dependencies, botConfig?:
   protectedBot.use(alertsFeature)
   protectedBot.use(walletFeature)
   protectedBot.use(notebooksFeature)
+  protectedBot.use(settingsFeature)
   if (isMultipleLocales)
     protectedBot.use(languageFeature)
   // Catches typed messages, so it comes after every command

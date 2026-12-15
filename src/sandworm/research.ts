@@ -1,5 +1,6 @@
 // Research is a Sandworm chat on its own notebook. Sandworm runs the job; the bot starts it, listens to it and can stop it.
 import type { Figure } from '#root/images/research.js'
+import type { Workspace } from '#root/notebooks/api.js'
 import type { Run, Thread } from '#root/sandworm/store.js'
 import { setTimeout as wait } from 'node:timers/promises'
 import { config } from '#root/config.js'
@@ -44,10 +45,10 @@ function brief(question: string, quick: boolean) {
 // Sandworm takes at most 2000 characters a message, and the brief rides along with the question
 export const MAX_QUESTION = 2000 - brief('', false).length - SOLANA_WALLET.length - 1
 
-export async function startResearch(token: string, question: string, quick: boolean): Promise<Job> {
-  const notebook = await callTool<{ notebookId: string, workspaceId: string, url: string }>(token, 'create_notebook', { title: question.slice(0, 80) })
-  // A report needs a strong model; a workspace's everyday pick is often a light one
-  const model = quick ? config.quickModel : config.deepModel
+export async function startResearch(token: string, question: string, quick: boolean, workspace: Workspace): Promise<Job> {
+  const notebook = await callTool<{ notebookId: string, workspaceId: string, url: string }>(token, 'create_notebook', { title: question.slice(0, 80), workspaceId: workspace.id })
+  // Deep research uses the workspace's model, set in Sandworm or with /model; a quick answer a light one
+  const model = quick ? config.quickModel : workspace.assistantModel || config.deepModel
   const { createChat } = await graphql<{ createChat: { id: string } }>(
     token,
     'mutation ($input: CreateChatInput!) { createChat(input: $input) { id } }',
@@ -135,7 +136,13 @@ async function* events(body: ReadableStream<Uint8Array>) {
   }
 }
 
-const STEPS: Record<string, string> = {
+// What the agent did, as it streams in: a tool it used, a cell it wrote, or something it said
+export type Activity =
+  | { kind: 'tool', name: string, ms?: number }
+  | { kind: 'cell', action: 'created' | 'edited', title: string }
+  | { kind: 'text', text: string }
+
+export const STEPS: Record<string, string> = {
   get_notebook: 'Reading the notebook',
   search_tools: 'Looking for data',
   list_data_sources: 'Looking for data',
@@ -148,24 +155,45 @@ const STEPS: Record<string, string> = {
   get_run_results: 'Reading the results',
 }
 
-function take(outcome: Outcome, event: any, onStep: (step: string) => void) {
+function take(outcome: Outcome, event: any, onActivity: (activity: Activity) => void) {
   if (event.type === 'content_block_delta') {
-    if (event.delta.type === 'text_delta')
-      outcome.answer += event.delta.text
+    const { delta } = event
+    if (delta.type === 'text_delta') {
+      outcome.answer += delta.text
+      onActivity({ kind: 'text', text: delta.text })
+    }
     // Arrives as "Ran add_cell", after the step is done
-    if (event.delta.type === 'thinking_delta')
-      onStep(STEPS[String(event.delta.thinking).split(' ')[1]] ?? 'Working')
+    if (delta.type === 'thinking_delta')
+      onActivity({ kind: 'tool', name: String(delta.thinking).split(' ')[1] ?? '', ms: delta.duration_ms })
+    if (delta.type === 'block_action_delta' && delta.block_title)
+      onActivity({ kind: 'cell', action: delta.action === 'edited' ? 'edited' : 'created', title: String(delta.block_title) })
   }
   if (event.type === 'message_delta') {
     outcome.stopped ||= event.delta.stop_reason === 'cancelled'
     outcome.questions = event.delta.follow_up?.questions.map((question: { text: string }) => question.text)
   }
   if (event.type === 'error')
-    outcome.failed = event.error.message
+    outcome.failed = chatFailure(String(event.error?.message ?? ''))
+}
+
+const FAILURES: [RegExp, string][] = [
+  [/402|insufficient|credits|payment/i, 'The workspace is out of OpenRouter credits. Top them up in Sandworm (workspace settings, AI) and ask again.'],
+  [/401|unauthori[sz]ed|invalid api key|bad key/i, 'Sandworm could not use this workspace\'s AI key. Check it in Sandworm (workspace settings, AI).'],
+  [/429|rate.?limit|overloaded|503|529/i, 'The AI model is busy right now. Try again in a few minutes, or pick another model in /settings.'],
+  [/context.?length|too many tokens|maximum context|prompt is too long/i, 'The conversation got too long for the model. Ask again as a new question.'],
+  [/not a valid model|model.*not found|no endpoints/i, 'The workspace\'s model is not available. Pick another one in /settings.'],
+  [/timed? ?out|deadline/i, 'Sandworm took too long to answer. What it built is in the notebook.'],
+]
+
+// The AI service sends its raw exception; this is what a person reads instead
+export function chatFailure(message: string) {
+  const plain = FAILURES.find(([pattern]) => pattern.test(message))?.[1]
+  const first = message.split('\n').find(line => line.trim())?.trim().slice(0, 160)
+  return plain ?? (first ? `Sandworm hit an error: ${first}` : 'Sandworm could not finish.')
 }
 
 // Listens until the job ends. A dropped connection is picked up where it left off, and so is a restart of the bot.
-export async function follow(telegramId: number, run: Run, onStep: (step: string) => void, signal: AbortSignal): Promise<Outcome> {
+export async function follow(telegramId: number, run: Run, onActivity: (activity: Activity) => void, signal: AbortSignal): Promise<Outcome> {
   const outcome: Outcome = { answer: '' }
   let seen = 0
   const began = Date.now()
@@ -192,7 +220,7 @@ export async function follow(telegramId: number, run: Run, onStep: (step: string
           return outcome
         }
         seen++
-        take(outcome, JSON.parse(data), onStep)
+        take(outcome, JSON.parse(data), onActivity)
       }
     }
     catch {
