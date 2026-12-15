@@ -1,4 +1,5 @@
 // Research is a Sandworm chat on its own notebook. Sandworm runs the job; the bot starts it, listens to it and can stop it.
+import type { Figure } from '#root/images/research.js'
 import type { Run, Thread } from '#root/sandworm/store.js'
 import { setTimeout as wait } from 'node:timers/promises'
 import { config } from '#root/config.js'
@@ -17,7 +18,7 @@ export interface Outcome {
 
 const DEPTH = {
   quick: 'Give a quick answer: at most 2 cells, and reply in under 120 words.',
-  deep: 'Research it properly, then reply in under 250 words.',
+  deep: 'Research it properly, then reply in under 250 words. End the reply with a line "HEADLINE: <the main finding, in under 12 words>" and up to three lines "NUMBER: <a figure your cells produced, like $4.2M or 38%> | <what it measures, in at most 4 words>".',
 }
 
 function brief(question: string, quick: boolean) {
@@ -38,7 +39,30 @@ export async function startResearch(token: string, question: string, quick: bool
     { input: { workspaceId: notebook.workspaceId, documentId: notebook.notebookId, message: brief(question, quick), model } },
   )
   const [asked] = await messages(token, createChat.id)
-  return { chatId: createChat.id, messageId: asked.id, url: notebook.url, model }
+  return { chatId: createChat.id, messageId: asked.id, url: notebook.url, model, notebookId: notebook.notebookId, workspaceId: notebook.workspaceId }
+}
+
+// The HEADLINE and NUMBER lines come out of the text and into the picture. Markdown around them is tolerated.
+const TAGGED = /^[\s*_`>-]*(HEADLINE|NUMBER)[*_`]*\s*:(.+)$/i
+const bare = (text: string) => text.replace(/[*_`]/g, '').trim()
+
+export function highlights(answer: string) {
+  let headline = ''
+  const figures: Figure[] = []
+  const kept: string[] = []
+  for (const line of answer.split('\n')) {
+    const tagged = line.match(TAGGED)
+    if (!tagged) {
+      kept.push(line)
+      continue
+    }
+    if (tagged[1].toUpperCase() === 'HEADLINE')
+      headline = bare(tagged[2])
+    const [value, label = ''] = tagged[2].split('|').map(bare)
+    if (tagged[1].toUpperCase() === 'NUMBER' && value && figures.length < 3)
+      figures.push({ value, label })
+  }
+  return { text: kept.join('\n').trim(), headline, figures }
 }
 
 export async function askMore(token: string, thread: Thread, question: string): Promise<Job> {

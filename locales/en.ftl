@@ -109,7 +109,13 @@ notebooks-empty = This workspace has no notebooks yet.
 notebooks-pick-workspace = 🔁 Which workspace should the bot use?
 notebooks-gone = That notebook is gone, or not in this workspace.
 notebooks-browser = Runs in the browser when someone opens it, so it cannot be run or scheduled from here.
-notebooks-running = ▶️ <b>{ $title }</b> is running. The results will come here when it finishes.
+notebooks-running =
+    ▶️ <b>{ $title }</b> is running.
+    🔔 You'll get a message here when it finishes. Tap 👀 Watch it live to see it in Sandworm.
+notebooks-shared =
+    🔗 <b>Read-only link</b>
+    Anyone with this link can read the notebook without signing in. It is not listed anywhere.
+notebooks-share-failed = ⚠️ Could not make a link just now. Try again in a minute.
 notebooks-never-ran = This notebook has not run yet. Tap ▶️ Run now.
 notebooks-reports-off = 🔕 Reports stopped
 notebooks-error = ⚠️ Sandworm did not answer. Try again in a minute.
@@ -136,7 +142,9 @@ research-running =
     <i>{ $question }</i>
 
     { $step }
-research-done = ✅ <b>Done</b> in { $time }
+research-done = ✅ <b>Done</b> in { $time }. The answer is below.
+research-alert-note = 🔔 You'll get a message when it's done. Tap 👀 Watch it live to see it being built.
+research-ready = 🔔 <b>Your research is ready</b>
 research-stopped = 🛑 <b>Stopped</b> after { $time }. What was built so far is in the notebook.
 research-unfinished = ⚠️ <b>Did not finish</b> ({ $time })
 research-no-answer = Sandworm sent no answer. Check that your workspace has AI credits.

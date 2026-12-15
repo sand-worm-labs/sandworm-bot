@@ -2,16 +2,19 @@ import type { AlertEvent } from '#root/alerts/engine.js'
 import type { RuleKey, Rules } from '#root/alerts/rules.js'
 import type { Watch } from '#root/alerts/watches.js'
 import type { Context } from '#root/bot/context.js'
+import type { AlertScene } from '#root/images/cards.js'
 import type { Api } from 'grammy'
 import { randomBytes } from 'node:crypto'
 import { mainPool, startAlerts } from '#root/alerts/engine.js'
 import { describe, LIMITS, RULES, TOKEN_RULES, WALLET_RULES } from '#root/alerts/rules.js'
 import { countWatches, findWatch, getWatch, muteWatch, removeWatch, saveWatch, watchesOf } from '#root/alerts/watches.js'
-import { rememberQuestion } from '#root/bot/features/research.js'
+import { researchButton } from '#root/bot/features/research.js'
 import { ago, clock, escape, percent, quantity, shortAddress, usd } from '#root/bot/format.js'
 import { logHandle } from '#root/bot/helpers/logging.js'
 import { accountLink, chartLink, txLink } from '#root/bot/links.js'
 import { notify } from '#root/bot/notify.js'
+import { alertPicture } from '#root/images/cards.js'
+import { tryImage } from '#root/images/render.js'
 import { tokenInfo } from '#root/prices.js'
 import { NETWORKS } from '#root/token-safety.js'
 import { getUser } from '#root/users.js'
@@ -178,14 +181,38 @@ function eventKeyboard(watch: Watch, event: AlertEvent) {
   }
   if (event.rule === 'sell' || event.rule === 'trade')
     keyboard.url('🔎 Transaction', txLink(watch.network, event.tx))
-  keyboard.row().text(watch.kind === 'token' ? '🔬 Why?' : '🔬 Research it', `research:quick:${rememberQuestion(eventQuestion(watch, event))}`)
+  keyboard.row().text(watch.kind === 'token' ? '🔬 Why?' : '🔬 Research it', researchButton(eventQuestion(watch, event), true))
   return keyboard.row().text('🔕 1h', `amute:${watch.id}:1`).text('🔕 24h', `amute:${watch.id}:24`).text('⚙️ Change', `aedit:${watch.id}`)
+}
+
+// The alert as a picture: the hour's line for a move, the headline for a trade
+function eventScene(watch: Watch, event: AlertEvent): AlertScene {
+  const base = { label: watch.label, network: watch.network }
+  switch (event.rule) {
+    case 'fall':
+    case 'jump':
+      return { ...base, kind: 'move', what: 'price', change: event.rule === 'fall' ? -event.size : event.size, history: event.history, now: `$${quantity(event.to)} now` }
+    case 'drain':
+      return { ...base, kind: 'move', what: 'liquidity', change: -event.size, history: event.history, now: `${usd(event.to)} now` }
+    case 'sell': {
+      const tags = event.holder ? [`Top-20 holder #${event.holder.rank}`, `${event.holder.share.toFixed(1)}% of supply`] : ['Large sell']
+      return { ...base, kind: 'trade', headline: `Sold ${usd(event.usd)} of ${watch.label}`, detail: `${quantity(event.amount)} ${watch.label} by ${shortAddress(event.seller)}, ${ago(event.time)}`, tags }
+    }
+    case 'trade': {
+      const [first, second] = event.trades
+      const amount = first.usd === null ? '' : `${usd(first.usd)} of `
+      const headline = second ? `Swapped ${amount}${first.symbol}` : `${first.side === 'buy' ? 'Bought' : 'Sold'} ${amount}${first.symbol}`
+      const detail = second ? `for ${second.symbol}, ${ago(event.time)}` : `${first.quote ? `${quantity(first.quote.amount)} ${quoteName(first.quote.mint)}, ` : ''}${ago(event.time)}`
+      return { ...base, kind: 'trade', headline, detail, tags: [`Wallet ${watch.label}`] }
+    }
+  }
 }
 
 export function runAlerts(api: Api) {
   startAlerts(async (watch, event) => {
     const lines = [watch.kind === 'token' ? `🔔 ${heading(watch)}` : '', ...eventText(watch, event)].filter(Boolean)
-    await notify(api, watch.telegramId, lines.join('\n'), { reply_markup: eventKeyboard(watch, event) })
+    const picture = await tryImage(() => alertPicture(eventScene(watch, event)))
+    await notify(api, watch.telegramId, lines.join('\n'), { reply_markup: eventKeyboard(watch, event) }, picture)
   })
 }
 

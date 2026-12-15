@@ -32,6 +32,7 @@
     "@grammyjs/types": "^5.2.0",
     "@hono/node-server": "^2.1.12",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@resvg/resvg-js": "^2.6.2",
     "callback-data": "1.1.1",
     "grammy": "^1.48.0",
     "hono": "^5.0.3",

@@ -1,33 +1,44 @@
 import type { Context } from '#root/bot/context.js'
 import type { Job, Outcome } from '#root/sandworm/research.js'
-import type { Run } from '#root/sandworm/store.js'
+import type { Run, Thread } from '#root/sandworm/store.js'
 import type { Api } from 'grammy'
 import { randomBytes } from 'node:crypto'
 import { answer, check } from '#root/bot/features/check.js'
 import { showAccount } from '#root/bot/features/login.js'
-import { duration, escape, toHtml } from '#root/bot/format.js'
+import { clock, duration, escape, toHtml } from '#root/bot/format.js'
 import { logHandle } from '#root/bot/helpers/logging.js'
 import { i18n } from '#root/bot/i18n.js'
+import { sendWithPicture } from '#root/bot/photo.js'
+import { tryImage } from '#root/images/render.js'
+import { findingPicture, RESEARCH_STEPS, workingPicture } from '#root/images/research.js'
 import { logger } from '#root/logger.js'
+import { shareLink } from '#root/notebooks/api.js'
 import { accessToken } from '#root/sandworm/auth.js'
-import { askMore, follow, startResearch, stopResearch } from '#root/sandworm/research.js'
+import { askMore, follow, highlights, startResearch, stopResearch } from '#root/sandworm/research.js'
 import { deleteRun, getRun, getThread, runningIds, setRun, setThread } from '#root/sandworm/store.js'
-import { Composer, InlineKeyboard } from 'grammy'
+import { getUser } from '#root/users.js'
+import { Composer, InlineKeyboard, InputFile } from 'grammy'
 
 function t(key: string, values?: Record<string, string>) {
   return i18n.t('en', key, values)
 }
 const stopButton = () => new InlineKeyboard().text('🛑 Stop', 'stop')
+// While it runs: the notebook being built, and Stop
+const runningKeyboard = (url: string) => new InlineKeyboard().url('👀 Watch it live', url).text('🛑 Stop', 'stop')
 // Questions waiting for a button press
 const offered = new Map<string, string>()
 // Stops listening when the bot shuts down. The research itself carries on and is picked up at the next start.
 const closing = new AbortController()
 
-// A question a button can start later: research:quick:<id>
-export function rememberQuestion(question: string) {
+function rememberQuestion(question: string) {
   const id = randomBytes(6).toString('hex')
   offered.set(id, question)
   return id
+}
+
+// A button on any message (an alert, a wallet) that starts research on this question in a new message
+export function researchButton(question: string, quick: boolean) {
+  return `ask:${quick ? 'quick' : 'deep'}:${rememberQuestion(question)}`
 }
 
 export function offerResearch(ctx: Context, question: string) {
@@ -43,22 +54,46 @@ export function offerResearch(ctx: Context, question: string) {
   return ctx.reply(t('research-offer', { question: escape(question) }), { reply_markup: keyboard })
 }
 
-async function deliver(api: Api, run: Run, outcome: Outcome) {
+// The progress message, whether it is text or a photo's caption
+function updateStatus(api: Api, run: Run, text: string, keyboard?: InlineKeyboard) {
+  return run.pictured
+    ? api.editMessageCaption(run.telegramChat, run.statusMessage, { caption: text, reply_markup: keyboard })
+    : api.editMessageText(run.telegramChat, run.statusMessage, text, { reply_markup: keyboard })
+}
+
+// The finding as a picture, and a link anyone can read
+async function report(telegramId: number, run: Run, found: ReturnType<typeof highlights>) {
+  const token = await accessToken(telegramId)
+  const link = token && run.notebookId && run.workspaceId ? await shareLink(token, run.notebookId, run.workspaceId).catch(() => null) : null
+  const picture = await tryImage(() => findingPicture({ ...found, question: run.question, done: `Done in ${duration(run.startedAt)}` }))
+  return { link, picture }
+}
+
+// The answer comes as a new message, so Telegram alerts the person even with the chat closed
+async function deliver(api: Api, telegramId: number, run: Run, outcome: Outcome) {
   const stopped = run.stopped || outcome.stopped
   const state = stopped ? 'research-stopped' : outcome.failed ? 'research-unfinished' : 'research-done'
-  const keyboard = new InlineKeyboard().url('📓 Open notebook', run.url)
-  const thread = { chatId: run.chatId, url: run.url, model: run.model }
+  const thread: Thread = { chatId: run.chatId, url: run.url, model: run.model, notebookId: run.notebookId, workspaceId: run.workspaceId }
+  const found = highlights(outcome.answer)
   const questions = outcome.questions?.map((question, index) => `${index + 1}. ${question}`).join('\n')
-  const body = [outcome.failed, outcome.answer, questions].filter(Boolean).join('\n\n')
+  const body = [outcome.failed, found.text, questions].filter(Boolean).join('\n\n')
   // Stopped with nothing to say: the progress message is all there is
   const quiet = stopped && !body
-  await api.editMessageText(run.telegramChat, run.statusMessage, t(state, { time: duration(run.startedAt) }), quiet ? { reply_markup: keyboard } : {})
+  const editable = new InlineKeyboard().url('✏️ Open notebook', run.url)
+  await updateStatus(api, run, t(state, { time: duration(run.startedAt) }), editable).catch(error => logger.debug(error))
   if (quiet) {
     setThread(run.telegramChat, run.statusMessage, thread)
     return
   }
+  const finished = !run.quick && !stopped && !outcome.failed && Boolean(found.text)
+  const { link, picture } = finished ? await report(telegramId, run, found) : { link: null, picture: null }
+  const keyboard = new InlineKeyboard()
+  if (link)
+    keyboard.url('📖 Read the report', link)
+  keyboard.url('✏️ Open editable', run.url)
+  const heading = finished ? `${t('research-ready')}\n<i>${escape(run.question)}</i>\n\n` : ''
   const text = body || t('research-no-answer')
-  const send = (html: string) => api.sendMessage(run.telegramChat, `${html}\n\n${t('research-reply')}`.trim(), { reply_markup: keyboard })
+  const send = (html: string) => sendWithPicture(api, run.telegramChat, picture, `${heading}${html}\n\n${t('research-reply')}`, { reply_markup: keyboard })
   // Markdown Telegram cannot read is sent as it is
   const sent = await send(toHtml(text)).catch(() => send(escape(text.slice(0, 3000))))
   setThread(run.telegramChat, sent.message_id, thread)
@@ -73,9 +108,10 @@ async function watch(api: Api, telegramId: number) {
   let shown = Promise.resolve()
   const timer = setInterval(() => {
     const values = { icon: run.quick ? '⚡' : '🔬', time: duration(run.startedAt), question: escape(run.question), step }
+    const text = run.quick ? t('research-running', values) : `${t('research-running', values)}\n\n${t('research-alert-note')}`
     shown = Promise.all([
       api.sendChatAction(run.telegramChat, 'typing'),
-      api.editMessageText(run.telegramChat, run.statusMessage, t('research-running', values), { reply_markup: stopButton() }),
+      updateStatus(api, run, text, runningKeyboard(run.url)),
     ]).then(() => {}, error => logger.debug(error))
   }, 4000)
   try {
@@ -83,7 +119,7 @@ async function watch(api: Api, telegramId: number) {
     clearInterval(timer)
     await shown
     // Stop is saved by another update, so read it again
-    await deliver(api, getRun(telegramId) ?? run, outcome)
+    await deliver(api, telegramId, getRun(telegramId) ?? run, outcome)
   }
   catch (error) {
     if (closing.signal.aborted)
@@ -110,15 +146,29 @@ async function begin(ctx: Context, question: string, quick: boolean, start: (tok
   const statusMessage = card ?? (await ctx.reply(t('research-starting'))).message_id
   if (card)
     await ctx.api.editMessageText(chat, card, t('research-starting'))
+  let job: Job
   try {
-    const job = await start(token)
-    setRun(telegramId, { ...job, question, quick, telegramChat: chat, statusMessage, startedAt: Date.now() })
+    job = await start(token)
   }
   catch (error) {
     ctx.logger.error(error)
     return ctx.api.editMessageText(chat, statusMessage, t('research-failed'))
   }
+  const run = { ...job, question, quick, telegramChat: chat, statusMessage, startedAt: Date.now() }
+  setRun(telegramId, quick ? run : await openingPicture(ctx, run))
   void watch(ctx.api, telegramId)
+}
+
+// The start of deep research: the question, its steps, a promise of a message when it ends, and a way to watch
+async function openingPicture(ctx: Context, run: Run): Promise<Run> {
+  const started = `Started ${clock(run.startedAt, getUser(ctx.from!.id).timezone ?? undefined)}`
+  const picture = await tryImage(() => workingPicture({ label: 'Deep research', title: run.question, started, steps: RESEARCH_STEPS }))
+  if (!picture)
+    return run
+  const caption = `${t('research-starting')}\n\n${t('research-alert-note')}`
+  const sent = await ctx.api.sendPhoto(run.telegramChat, new InputFile(picture, 'sandworm.png'), { caption, reply_markup: runningKeyboard(run.url) })
+  await ctx.api.deleteMessage(run.telegramChat, run.statusMessage).catch(() => {})
+  return { ...run, statusMessage: sent.message_id, pictured: true }
 }
 
 function research(ctx: Context, question: string, quick: boolean, card?: number) {
@@ -176,6 +226,15 @@ feature.callbackQuery(/^research:(quick|deep|token|cancel):(\w+)$/, logHandle('r
   if (choice === 'token')
     return answer(ctx, () => check(ctx, question))
   return research(ctx, question, choice === 'quick', ctx.callbackQuery.message?.message_id)
+})
+
+feature.callbackQuery(/^ask:(quick|deep):(\w+)$/, logHandle('research-button'), async (ctx) => {
+  const [, depth, id] = ctx.match as RegExpMatchArray
+  await ctx.answerCallbackQuery()
+  const question = offered.get(id)
+  if (!question)
+    return ctx.reply(t('research-expired'))
+  return research(ctx, question, depth === 'quick')
 })
 
 // A reply to an answer asks more in the same Sandworm chat

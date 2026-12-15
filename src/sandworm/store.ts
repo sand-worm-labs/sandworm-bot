@@ -13,6 +13,8 @@ export interface Thread {
   chatId: string
   url: string
   model: string
+  notebookId?: string
+  workspaceId?: string
 }
 
 export interface Run extends Thread {
@@ -23,6 +25,8 @@ export interface Run extends Thread {
   statusMessage: number
   startedAt: number
   stopped?: boolean
+  // The progress message is a photo, so its caption is what changes
+  pictured?: boolean
 }
 
 interface Client { id: string, redirectUri: string }

@@ -26,10 +26,10 @@ export class SandwormError extends Error {
 }
 
 // A REST read. Sandworm's own error message is kept, since it says what went wrong ("Notebook not found in this workspace").
-export async function read(token: string, path: string, as: 'json' | 'text' = 'json') {
+export async function read(token: string, path: string, as: 'json' | 'text' = 'json', timeout = 30_000) {
   const response = await fetch(new URL(`/api/${path}`, config.sandwormUrl), {
     headers: { cookie: `access_token=${token}` },
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(timeout),
   })
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { message?: unknown } | null

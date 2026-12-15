@@ -2,13 +2,18 @@ import type { Context } from '#root/bot/context.js'
 import type { Notebook, RunReport } from '#root/notebooks/api.js'
 import type { Report } from '#root/notebooks/reports.js'
 import type { Api } from 'grammy'
+import { setTimeout as wait } from 'node:timers/promises'
 import { showAccount } from '#root/bot/features/login.js'
 import { clock, escape, toHtml } from '#root/bot/format.js'
 import { logHandle } from '#root/bot/helpers/logging.js'
 import { notify } from '#root/bot/notify.js'
+import { sendWithPicture } from '#root/bot/photo.js'
+import { reportPicture } from '#root/images/cards.js'
+import { tryImage } from '#root/images/render.js'
+import { NOTEBOOK_STEPS, workingPicture } from '#root/images/research.js'
 import { every } from '#root/jobs.js'
 import { logger } from '#root/logger.js'
-import { lastRun, notebooks, notebookUrl, removeSchedule, results, runNotebook, schedule, setSchedule, summary, workspaces } from '#root/notebooks/api.js'
+import { lastRun, notebooks, notebookUrl, publicUrl, removeSchedule, results, runNotebook, schedule, setSchedule, shareLink, summary, workspaces } from '#root/notebooks/api.js'
 import { activeReports, getReport, removeReport, reportedIds, saveReport } from '#root/notebooks/reports.js'
 import { CHOICES, describeSchedule, ZONES } from '#root/notebooks/schedules.js'
 import { SandwormError } from '#root/sandworm/api.js'
@@ -113,7 +118,9 @@ async function cardScreen(ctx: Context, token: string, notebookId: string) {
 function countsLine(run: RunReport) {
   const total = run.cells.length
   const failed = (run.counts.error ?? 0) + (run.counts.aborted ?? 0)
-  return failed ? `${total - failed} of ${total} cells ran, ${failed} failed` : `all ${total} cells ran`
+  if (failed)
+    return `${total - failed} of ${total} cells ran, ${failed} failed`
+  return total === 1 ? 'its one cell ran' : `all ${total} cells ran`
 }
 
 // A finished run, ready to read in the chat
@@ -135,9 +142,62 @@ export async function digest(token: string, report: Pick<Report, 'workspaceId' |
   return lines.filter((line, index, all) => line || all[index - 1]).join('\n')
 }
 
-function digestKeyboard(report: Pick<Report, 'workspaceId' | 'notebookId' | 'once'>) {
-  const keyboard = new InlineKeyboard().url('🌐 Open notebook', notebookUrl(report.workspaceId, report.notebookId)).text('▶️ Run again', `nb:r:${report.notebookId}`)
-  return report.once ? keyboard : keyboard.row().text('🔕 Stop these reports', `nb:off:${report.notebookId}`)
+function digestPicture(title: string, run: RunReport, timeZone?: string) {
+  const ran = lastRun(run)
+  return tryImage(() => reportPicture(title, countsLine(run).replace(/^\w/, first => first.toUpperCase()), ran ? `Ran ${clock(Date.parse(ran), timeZone)}` : 'Not run yet'))
+}
+
+function digestKeyboard(report: Pick<Report, 'workspaceId' | 'notebookId' | 'once'>, link: string | null) {
+  const keyboard = link ? new InlineKeyboard().url('📖 Read the report', link) : new InlineKeyboard().text('🔗 Get a share link', `nb:share:${report.notebookId}`)
+  keyboard.url('✏️ Open editable', notebookUrl(report.workspaceId, report.notebookId)).row().text('▶️ Run again', `nb:r:${report.notebookId}`)
+  return report.once ? keyboard : keyboard.text('🔕 Stop reports', `nb:off:${report.notebookId}`)
+}
+
+// A run that finished: its picture and write-up as a new message, so the person is alerted
+async function deliverReport(api: Api, token: string, report: Report, run: RunReport) {
+  const timeZone = getUser(report.telegramId).timezone ?? undefined
+  const notebook = (await notebooks(token, report.workspaceId)).find(one => one.id === report.notebookId)
+  const text = await digest(token, report, run, timeZone)
+  await notify(api, report.telegramId, text, { reply_markup: digestKeyboard(report, notebook ? publicUrl(notebook) : null) }, await digestPicture(report.title, run, timeZone))
+  if (report.once)
+    removeReport(report.telegramId, report.notebookId)
+  else
+    saveReport({ ...report, lastRun: lastRun(run) })
+}
+
+// Runs being followed live; the two-minute round leaves them alone
+const following = new Set<string>()
+const closing = new AbortController()
+
+// Waits on a run started here and sends its results the moment it ends. Sandworm holds each request until the run finishes, up to 45 seconds.
+async function followRun(api: Api, report: Report) {
+  const key = `${report.telegramId}:${report.notebookId}`
+  following.add(key)
+  try {
+    for (const until = Date.now() + 2 * 3_600_000; Date.now() < until && !closing.signal.aborted;) {
+      const token = await accessToken(report.telegramId)
+      if (!token)
+        return
+      const run = await results(token, report.workspaceId, report.notebookId, 45)
+      const ran = lastRun(run)
+      if (run.status === 'idle' && ran && ran > (report.lastRun ?? ''))
+        return await deliverReport(api, token, getReport(report.telegramId, report.notebookId) ?? report, run)
+      // Not started yet, or a run that changed nothing
+      if (run.status === 'idle')
+        await wait(10_000, undefined, { signal: closing.signal })
+    }
+  }
+  catch (error) {
+    if (!closing.signal.aborted)
+      logger.warn({ msg: `Following a run failed for ${report.notebookId}`, err: error })
+  }
+  finally {
+    following.delete(key)
+  }
+}
+
+export function stopFollowing() {
+  closing.abort()
 }
 
 async function toggleReports(ctx: Context, token: string, notebookId: string) {
@@ -165,7 +225,19 @@ async function runNow(ctx: Context, token: string, notebookId: string) {
   // The results come here when it finishes, whether or not reports are on
   if (!getReport(telegramId, notebookId))
     saveReport({ telegramId, workspaceId: workspace.id, notebookId, title: notebook.title, lastRun: before, once: true })
-  return ctx.reply(ctx.t('notebooks-running', { title: escape(notebook.title) }))
+  void followRun(ctx.api, getReport(telegramId, notebookId)!)
+  const started = `Started ${clock(Date.now(), getUser(telegramId).timezone ?? undefined)}`
+  const picture = await tryImage(() => workingPicture({ label: 'Running notebook', title: notebook.title, started, steps: NOTEBOOK_STEPS }))
+  const keyboard = new InlineKeyboard().url('👀 Watch it live', notebookUrl(workspace.id, notebookId))
+  return sendWithPicture(ctx.api, ctx.chat!.id, picture, ctx.t('notebooks-running', { title: escape(notebook.title) }), { reply_markup: keyboard })
+}
+
+async function share(ctx: Context, token: string, notebookId: string) {
+  const { workspace } = await workspaceOf(token, ctx.from!.id)
+  const link = await shareLink(token, notebookId, workspace.id).catch(() => null)
+  if (!link)
+    return ctx.reply(ctx.t('notebooks-share-failed'))
+  return ctx.reply(ctx.t('notebooks-shared'), { reply_markup: new InlineKeyboard().url('📖 Read the report', link) })
 }
 
 async function latest(ctx: Context, token: string, notebookId: string) {
@@ -175,7 +247,9 @@ async function latest(ctx: Context, token: string, notebookId: string) {
   if (!lastRun(run))
     return ctx.reply(ctx.t('notebooks-never-ran'))
   const report = { workspaceId: workspace.id, notebookId, title: notebook?.title ?? 'Notebook', once: true }
-  return ctx.reply(await digest(token, report, run, getUser(ctx.from!.id).timezone ?? undefined), { reply_markup: digestKeyboard(report), link_preview_options: { is_disabled: true } })
+  const timeZone = getUser(ctx.from!.id).timezone ?? undefined
+  const picture = await digestPicture(report.title, run, timeZone)
+  return sendWithPicture(ctx.api, ctx.chat!.id, picture, await digest(token, report, run, timeZone), { reply_markup: digestKeyboard(report, notebook ? publicUrl(notebook) : null) })
 }
 
 function zoneKeyboard(notebookId?: string) {
@@ -253,6 +327,8 @@ export function runReports(api: Api) {
   every('notebook reports', 120, async () => {
     for (const report of activeReports()) {
       try {
+        if (following.has(`${report.telegramId}:${report.notebookId}`))
+          continue
         const token = await accessToken(report.telegramId)
         if (!token)
           continue
@@ -260,12 +336,7 @@ export function runReports(api: Api) {
         const ran = lastRun(run)
         if (run.status !== 'idle' || !ran || ran <= (report.lastRun ?? ''))
           continue
-        const text = await digest(token, report, run, getUser(report.telegramId).timezone ?? undefined)
-        await notify(api, report.telegramId, text, { reply_markup: digestKeyboard(report) })
-        if (report.once)
-          removeReport(report.telegramId, report.notebookId)
-        else
-          saveReport({ ...report, lastRun: ran })
+        await deliverReport(api, token, report, run)
       }
       catch (error) {
         // A notebook that was deleted or left behind stops being reported
@@ -319,9 +390,10 @@ const actions: Record<string, (ctx: Context, token: string, notebookId: string) 
   x: latest,
   s: scheduleScreen,
   p: toggleReports,
+  share,
 }
 
-feature.callbackQuery(/^nb:([orxsp]):([\w-]+)$/, logHandle('notebook'), async (ctx) => {
+feature.callbackQuery(/^nb:([orxsp]|share):([\w-]+)$/, logHandle('notebook'), async (ctx) => {
   const [, action, notebookId] = ctx.match as RegExpMatchArray
   await ctx.answerCallbackQuery()
   return signedIn(ctx, token => actions[action](ctx, token, notebookId))

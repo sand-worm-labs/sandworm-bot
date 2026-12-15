@@ -4,7 +4,10 @@ import { showWallet } from '#root/bot/features/wallet.js'
 import { escape } from '#root/bot/format.js'
 import { logHandle } from '#root/bot/helpers/logging.js'
 import { chartLink } from '#root/bot/links.js'
+import { sendWithPicture } from '#root/bot/photo.js'
 import { EVM_ADDRESS, SOLANA_ADDRESS } from '#root/bot/route.js'
+import { tokenPicture } from '#root/images/cards.js'
+import { tryImage } from '#root/images/render.js'
 import { examine, find, money, NETWORKS } from '#root/token-safety.js'
 import { isMint } from '#root/wallet/solana.js'
 import { Composer, InlineKeyboard } from 'grammy'
@@ -42,7 +45,8 @@ async function sendCard(ctx: Context, network: string, address: string) {
   const keyboard = new InlineKeyboard().text('🔄 Check again', `check:${network}:${address}`).text('🔔 Alert me', `alert:${network}:${address}`)
   if (report.pool)
     keyboard.row().url('📈 Chart', chartLink(network, report.pool))
-  await ctx.reply(card(report), { reply_markup: keyboard })
+  const picture = await tryImage(() => tokenPicture(report))
+  await sendWithPicture(ctx.api, ctx.chat!.id, picture, card(report), { reply_markup: keyboard })
 }
 
 export async function check(ctx: Context, query: string) {

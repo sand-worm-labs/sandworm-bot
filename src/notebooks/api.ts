@@ -1,9 +1,10 @@
 // The user's Sandworm notebooks: listing, running, scheduling and reading results, as the signed-in user
 import { config } from '#root/config.js'
 import { graphql, post, read, SandwormError } from '#root/sandworm/api.js'
+import { callTool } from '#root/sandworm/tool.js'
 
 export type Runtime = 'CLOUD' | 'BROWSER_DASHBOARD' | 'BROWSER_ANALYSIS'
-export interface Notebook { id: string, title: string, runtime: Runtime, updatedAt: string }
+export interface Notebook { id: string, title: string, runtime: Runtime, updatedAt: string, slug: string | null, publishedAt: string | null }
 export interface Workspace { id: string, name: string }
 export interface Schedule { cron: string | null, timezone: string | null, isActive: boolean, nextExecutionAt: string | null }
 
@@ -31,7 +32,7 @@ export async function workspaces(token: string) {
 export async function notebooks(token: string, workspaceId: string) {
   const { getWorkspaceDocuments } = await graphql<{ getWorkspaceDocuments: (Notebook & { deletedAt: string | null })[] }>(
     token,
-  'query ($workspaceId: String!) { getWorkspaceDocuments(workspaceId: $workspaceId) { id title runtime updatedAt deletedAt } }',
+  'query ($workspaceId: String!) { getWorkspaceDocuments(workspaceId: $workspaceId) { id title runtime updatedAt deletedAt slug publishedAt } }',
   { workspaceId },
   )
   return getWorkspaceDocuments
@@ -74,8 +75,20 @@ export async function runNotebook(token: string, workspaceId: string, notebookId
   }
 }
 
-export function results(token: string, workspaceId: string, notebookId: string) {
-  return read(token, `workspaces/${workspaceId}/documents/${notebookId}/run?waitSeconds=0`) as Promise<RunReport>
+// waitSeconds holds the answer until a run in progress ends, up to 50 seconds
+export function results(token: string, workspaceId: string, notebookId: string, waitSeconds = 0) {
+  return read(token, `workspaces/${workspaceId}/documents/${notebookId}/run?waitSeconds=${waitSeconds}`, 'json', (waitSeconds + 20) * 1000) as Promise<RunReport>
+}
+
+// A link anyone holding it can read without signing in. It is listed nowhere and cannot be guessed.
+export async function shareLink(token: string, notebookId: string, workspaceId: string) {
+  const published = await callTool<{ publicUrl?: string }>(token, 'publish_notebook', { notebookId, workspaceId, visibility: 'unlisted' })
+  return published.publicUrl ?? null
+}
+
+// The link of a notebook that is already published
+export function publicUrl(notebook: Pick<Notebook, 'slug' | 'publishedAt'>) {
+  return notebook.publishedAt && notebook.slug ? `${config.sandwormUrl}/notebooks/${notebook.slug}` : null
 }
 
 // When its cells last ran: the newest result of any cell

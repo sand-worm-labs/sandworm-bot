@@ -1,14 +1,15 @@
 // Messages the bot sends on its own, outside any update: alerts and reports
 import type { Api } from 'grammy'
 import { setTimeout as wait } from 'node:timers/promises'
+import { sendWithPicture } from '#root/bot/photo.js'
 import { updateUser } from '#root/users.js'
 import { GrammyError } from 'grammy'
 
 // Null when the person has blocked the bot: nothing more is sent until they write to it again
-export async function notify(api: Api, telegramId: number, text: string, other?: Parameters<Api['sendMessage']>[2]) {
+export async function notify(api: Api, telegramId: number, text: string, other?: Parameters<Api['sendMessage']>[2], picture: Uint8Array | null = null) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await api.sendMessage(telegramId, text, { link_preview_options: { is_disabled: true }, ...other })
+      return await sendWithPicture(api, telegramId, picture, text, other)
     }
     catch (error) {
       if (error instanceof GrammyError && error.error_code === 403) {

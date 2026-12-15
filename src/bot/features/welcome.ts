@@ -1,18 +1,22 @@
 import type { Context } from '#root/bot/context.js'
-import path from 'node:path'
-import process from 'node:process'
 import { logHandle } from '#root/bot/helpers/logging.js'
 import { menuKeyboard } from '#root/bot/keyboards/menu.js'
-import { Composer, InputFile } from 'grammy'
+import { sendWithPicture } from '#root/bot/photo.js'
+import { welcomePicture } from '#root/images/cards.js'
+import { tryImage } from '#root/images/render.js'
+import { Composer } from 'grammy'
 
-const BANNER = path.resolve(process.cwd(), 'assets/banner.png')
+// The same for everyone, so it is drawn once
+let welcome: Promise<Uint8Array | null> | undefined
 
 const composer = new Composer<Context>()
 
 const feature = composer.chatType('private')
 
-feature.command('start', logHandle('command-start'), ctx =>
-  ctx.replyWithPhoto(new InputFile(BANNER), { caption: ctx.t('welcome'), reply_markup: menuKeyboard() }))
+feature.command('start', logHandle('command-start'), async (ctx) => {
+  welcome ??= tryImage(welcomePicture)
+  return sendWithPicture(ctx.api, ctx.chat.id, await welcome, ctx.t('welcome'), { reply_markup: menuKeyboard() })
+})
 
 feature.command('help', logHandle('command-help'), ctx => ctx.reply(ctx.t('help-text'), { reply_markup: menuKeyboard() }))
 

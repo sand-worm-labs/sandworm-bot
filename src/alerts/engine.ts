@@ -15,8 +15,8 @@ import { price, tradesOf } from '#root/wallet/trades.js'
 export interface Holder { rank: number, share: number }
 
 export type AlertEvent =
-  | { rule: 'fall' | 'jump', size: number, from: number, to: number, liquidity: number | null }
-  | { rule: 'drain', size: number, from: number, to: number }
+  | { rule: 'fall' | 'jump', size: number, from: number, to: number, liquidity: number | null, history: number[] }
+  | { rule: 'drain', size: number, from: number, to: number, history: number[] }
   | { rule: 'sell', usd: number, amount: number, seller: string, tx: string, time: number, big: boolean, holder?: Holder }
   | { rule: 'trade', trades: PricedTrade[], tx: string, time: number }
 
@@ -83,14 +83,16 @@ async function sampleTokens(onEvent: OnEvent) {
     if (!now || now.at !== at)
       continue
     const before = samples.slice(0, -1)
+    const prices = samples.flatMap(sample => sample.price ?? [])
+    const depths = samples.flatMap(sample => sample.liquidity ?? [])
     const move = priceMove(before, now)
     if (fall !== undefined && shouldFire(move.fall, fall / 100, watch.fired.fall, at))
-      await fire(watch, onEvent, { rule: 'fall', size: move.fall, from: move.high!, to: now.price!, liquidity: now.liquidity }, { at, size: move.fall })
+      await fire(watch, onEvent, { rule: 'fall', size: move.fall, from: move.high!, to: now.price!, liquidity: now.liquidity, history: prices }, { at, size: move.fall })
     if (jump !== undefined && shouldFire(move.jump, jump / 100, watch.fired.jump, at))
-      await fire(watch, onEvent, { rule: 'jump', size: move.jump, from: move.low!, to: now.price!, liquidity: now.liquidity }, { at, size: move.jump })
+      await fire(watch, onEvent, { rule: 'jump', size: move.jump, from: move.low!, to: now.price!, liquidity: now.liquidity, history: prices }, { at, size: move.jump })
     const pull = liquidityPulled(before, now)
     if (drain !== undefined && shouldFire(pull.pulled, drain / 100, watch.fired.drain, at))
-      await fire(watch, onEvent, { rule: 'drain', size: pull.pulled, from: pull.from!, to: now.liquidity! }, { at, size: pull.pulled })
+      await fire(watch, onEvent, { rule: 'drain', size: pull.pulled, from: pull.from!, to: now.liquidity!, history: depths }, { at, size: pull.pulled })
   }
 }
 
