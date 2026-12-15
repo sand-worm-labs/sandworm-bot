@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import process from 'node:process'
 import { config } from '#root/config.js'
+import { raceAbort } from '#root/agent/abort.js'
 import { logger } from '#root/logger.js'
 import { MCPClient } from '@mastra/mcp'
 
@@ -36,15 +37,18 @@ function connect() {
 }
 
 // Its tools, connected once and kept. None when the server can't start: research then reads the fixed tools only.
-export async function coingeckoMcpTools(): Promise<Record<string, object>> {
+export async function coingeckoMcpTools(signal?: AbortSignal): Promise<Record<string, object>> {
   tools ??= connect()
+  const connecting = tools
   try {
-    return await tools
+    return await raceAbort(connecting, signal)
   }
   catch (error) {
     logger.warn({ error: error instanceof Error ? error.message : String(error) }, 'CoinGecko MCP server did not start')
-    tools = undefined
-    await client?.disconnect().catch(() => {})
+    if (tools === connecting) {
+      tools = undefined
+      await client?.disconnect().catch(() => {})
+    }
     return {}
   }
 }

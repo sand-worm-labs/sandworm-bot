@@ -8,6 +8,8 @@ export function raceAbort<T>(work: Promise<T>, signal?: AbortSignal): Promise<T>
   const aborted = new Promise<never>((_, reject) => {
     onAbort = () => reject(signal.reason)
     signal.addEventListener('abort', onAbort, { once: true })
+    if (signal.aborted)
+      onAbort()
   })
   return Promise.race([work, aborted]).finally(() => {
     if (onAbort)

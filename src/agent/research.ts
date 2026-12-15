@@ -3,7 +3,6 @@
 // that; then hands every finding to a writer. No notebook is made; deep research (a Sandworm notebook) is separate.
 import type { TokenBudget } from '#root/agent/budget.js'
 import type { Turn } from '#root/agent/tools/tool.js'
-import { raceAbort } from '#root/agent/abort.js'
 import { coingeckoMcpTools } from '#root/agent/coingecko-mcp.js'
 import {
   CHECKER_DESCRIPTION,
@@ -43,7 +42,7 @@ function subAgent(asker: Asker, budget: TokenBudget, role: Role, tools = {}) {
 export async function researchTeam(turn: Turn, asker: Asker, budget: TokenBudget) {
   asker.signal?.throwIfAborted()
   const { timeZone } = asker
-  const coingecko = await raceAbort(coingeckoMcpTools(), asker.signal)
+  const coingecko = await coingeckoMcpTools(asker.signal)
   const hasCoingecko = Object.keys(coingecko).length > 0
   const tools = { ...marketTools(turn), ...(canSearch() ? webTools(turn) : {}), ...coingecko }
   const researcher: Role = {
