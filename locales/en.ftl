@@ -171,7 +171,7 @@ agent-failed = ⚠️ Something went wrong answering that. Try again in a moment
 agent-timeout = ⏱️ This research took too long and was stopped. Try a narrower question.
 agent-out-of-credit = 🪫 You've used up your free AI credit. Join our Discord to get more.
 agent-discord = 💬 Join our Discord
-agent-deep-research = 🔬 Research this in depth
+agent-deep-research = 📓 Create a report?
 agent-reset = 🧹 Fresh start: I've forgotten our conversation.
 research-offer =
     🔬 <b>Research this?</b>
